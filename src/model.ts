@@ -69,9 +69,9 @@ export type Command =
   | { type: 'seek'; index: number }
   | { type: 'add'; body: Body }
   | { type: 'edit'; id: string; patch: BodyPatch }
-  | { type: 'predict'; body: Body; sequence: number }
+  | { type: 'predict'; body: Body; sequence: number; reference?: string }
   | { type: 'visibility'; visible: boolean }
 
 export type WorkerMessage =
   | { type: 'state'; state: State }
-  | { type: 'preview'; sequence: number; path: Vec[] }
+  | { type: 'preview'; sequence: number; path: Vec[]; reference?: string }

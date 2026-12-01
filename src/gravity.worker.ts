@@ -17,7 +17,7 @@ let revision = 0
 let reset = 0
 let pendingCollisions: Collision[] = []
 let pendingPrediction: Extract<Command, { type: 'predict' }> | undefined
-let activePrediction: { sequence: number; work: ReturnType<typeof prediction> } | undefined
+let activePrediction: { sequence: number; reference?: string; work: ReturnType<typeof prediction> } | undefined
 const send = (message: WorkerMessage) => self.postMessage(message)
 
 function publish(withTrails = false) {
@@ -86,16 +86,16 @@ setInterval(() => {
   }
   if (pendingPrediction && activePrediction?.sequence !== pendingPrediction.sequence) activePrediction = undefined
   if (pendingPrediction && !activePrediction) {
-    const { body, sequence } = pendingPrediction
+    const { body, sequence, reference } = pendingPrediction
     pendingPrediction = undefined
-    activePrediction = { sequence, work: prediction(timeline.bodies, body) }
+    activePrediction = { sequence, reference, work: prediction(timeline.bodies, body, reference) }
   }
   if (activePrediction) {
     const deadline = performance.now() + 2
     do {
       const result = activePrediction.work.next()
       if (result.done) {
-        send({ type: 'preview', sequence: activePrediction.sequence, path: result.value })
+        send({ type: 'preview', sequence: activePrediction.sequence, reference: activePrediction.reference, path: result.value })
         activePrediction = undefined
         break
       }

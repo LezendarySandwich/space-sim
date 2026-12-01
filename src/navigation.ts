@@ -59,6 +59,7 @@ export class CameraNavigation {
 
   setReference(id: string) {
     this.reference = id
+    this.controls.zoomToCursor = id === 'free'
     this.changed()
   }
 
@@ -92,6 +93,7 @@ export class CameraNavigation {
     this.camera.far = Math.max(2000, this.controls.maxDistance * 2)
     this.camera.updateProjectionMatrix()
     this.reference = 'system'
+    this.controls.zoomToCursor = false
     this.distanceGoal = this.homeDistance
     this.directionGoal = this.viewDirection()
     if (snap) {

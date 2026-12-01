@@ -10,6 +10,7 @@ Use Node.js 22.12 or later and npm from the repository root.
 - `npm run dev` starts the Vite development server.
 - `npm test` runs the deterministic physics and timeline checks.
 - `npm run build` type-checks TypeScript and produces the static site in `dist/`.
+- `npm run release:static` builds and verifies the distributable ZIP with Python 3.8 or later.
 - `npm run preview` serves the production build locally.
 - `npm run test:browser` tests the latest build on desktop and emulated touch Chromium. Run `npm run build` first. Set `CHROMIUM_PATH` to use an installed Chromium executable.
 

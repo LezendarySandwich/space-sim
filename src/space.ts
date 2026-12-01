@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { DAYS_PER_SECOND, DT, type Body, type Collision, type State, type Vec } from './model'
+import { DAYS_PER_SECOND, DT, type Body, type Collision, type State, type Trails, type Vec } from './model'
 import { CameraNavigation, type CameraAngle } from './navigation'
+import { relativeTrail } from './relativeTrail'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
 import { createGrid, createSky, createStars, frameSky, OrbitPath } from './visuals'
 
@@ -29,6 +30,9 @@ export class SpaceView {
   private readonly draftMarker = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({color: 0x98f0cb, transparent: true, opacity: 0.6}))
   private visuals = new Map<string, VisibleBody>()
   private state?: State
+  private trails: Trails = {}
+  private trailReference = ''
+  private relativeTrails = true
   private received = 0
   private extent = 3.35
   private width = 1
@@ -116,6 +120,29 @@ export class SpaceView {
   zoom(factor: number) { this.navigation.zoom(factor) }
   setFollow(id: string) { this.navigation.setReference(id || 'free') }
   get following() { return this.navigation.reference }
+  get bodyRelativeTrails() { return this.relativeTrails }
+  get pathReference() { return this.trailReference || undefined }
+  setBodyRelativeTrails(enabled: boolean) {
+    this.relativeTrails = enabled
+    this.refreshTrails()
+  }
+  refreshTrails(fresh = false) {
+    const reference = this.navigation.reference
+    const anchor = this.relativeTrails && this.draft?.id !== reference && this.state?.bodies.find(b => b.id === reference)
+    const id = anchor ? anchor.id : ''
+    if (!fresh && this.trailReference === id) return
+    this.trailReference = id
+    const history = id ? this.trails[id] ?? [] : []
+    for (const b of this.state?.bodies ?? []) {
+      const item = this.visuals.get(b.id)
+      if (!item) continue
+      const path = this.trails[b.id] ?? []
+      let points = path
+      if (id) points = b.id === id ? [] : relativeTrail(path,history)
+      item.path.updateTrail(b,points)
+      if (!id) item.path.line.position.set(0,0,0)
+    }
+  }
   closeUp(id: string) {
     const body = this.state?.bodies.find(b => b.id === id)
     if (!body) return
@@ -131,6 +158,7 @@ export class SpaceView {
   }
 
   update(state: State) {
+    if (state.reset !== this.state?.reset) this.trails = {}
     this.state = state
     this.received = performance.now()
     const ids = new Set(state.bodies.map(b => b.id))
@@ -162,9 +190,9 @@ export class SpaceView {
         item.label.textContent = body.name
         item.label.setAttribute('aria-label', 'Inspect ' + body.name)
       }
-      const trail = state.trails?.[body.id]
-      if (trail) item.path.updateTrail(body, trail)
     }
+    if (state.trails) this.trails = state.trails
+    this.refreshTrails(Boolean(state.trails))
     for (const hit of state.collisions) this.flash(hit)
   }
 
@@ -201,6 +229,7 @@ export class SpaceView {
 
   aim(body?: Body, isNew = false) {
     this.draft = body
+    this.refreshTrails()
     this.draftMarker.visible = Boolean(body && isNew)
     if (body) {
       this.draftMarker.position.fromArray(body.position)
@@ -265,6 +294,7 @@ export class SpaceView {
     this.stars.position.copy(this.camera.position)
     const labelBoxes: {x:number; y:number; w:number}[] = []
     const bodies = state?.bodies ?? []
+    const trailAnchor = this.visuals.get(this.trailReference)?.surface.position
     for (const b of bodies) {
       const item = this.visuals.get(b.id)!
       const cameraSpace = this.point.copy(item.surface.position).applyMatrix4(this.camera.matrixWorldInverse)
@@ -274,6 +304,7 @@ export class SpaceView {
       item.radius = radius / unitsPerPx
       item.surface.scale.setScalar(radius)
       item.path.line.visible = this.showTrails && item.path.hasPoints
+      if (trailAnchor) item.path.line.position.copy(trailAnchor)
       const p = this.pixel(item.surface.position)
       item.x = p.x; item.y = p.y; item.inFront = p.z >= -1 && p.z <= 1
     }

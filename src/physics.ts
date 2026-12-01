@@ -99,8 +99,10 @@ export function integrate(bodies: Body[], dt = DT, collisions = true): Collision
   return events
 }
 
-export function* prediction(bodies: Body[], candidate: Body): Generator<void, Vec[]> {
+export function* prediction(bodies: Body[], candidate: Body, reference?: string): Generator<void, Vec[]> {
   const others = bodies.filter(b => b.id !== candidate.id).map(copyBody)
+  const anchor = others.find(b => b.id === reference)
+  const initialAnchor: Vec | undefined = anchor ? [...anchor.position] : undefined
   const target = copyBody(candidate)
   others.push(target)
   const path: Vec[] = [[...target.position]]
@@ -108,8 +110,14 @@ export function* prediction(bodies: Body[], candidate: Body): Generator<void, Ve
   const stride = Math.ceil(steps / 65)
   for (let i = 1; i <= steps; i++) {
     integrate(others)
-    if (!others.includes(target)) break
-    if (i % stride === 0 || i === steps) path.push([...target.position])
+    if (!others.includes(target) || (anchor && !others.includes(anchor))) break
+    if (i % stride === 0 || i === steps) {
+      const point: Vec = [...target.position]
+      if (anchor && initialAnchor) {
+        for (let k = 0; k < 3; k++) point[k] -= anchor.position[k] - initialAnchor[k]
+      }
+      path.push(point)
+    }
     if (i % 8 === 0) yield
   }
   return path

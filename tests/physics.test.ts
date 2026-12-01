@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPreset } from '../src/presets'
-import { copyBody, DT, G } from '../src/model'
+import { copyBody, DT, G, type TrailPoint, type Vec } from '../src/model'
+import { relativeTrail } from '../src/relativeTrail'
 import { integrate, mergeContacts, prediction } from '../src/physics'
 import { Timeline } from '../src/timeline'
 
@@ -60,6 +61,35 @@ test('a prediction leaves live state intact and predicts the actual integrator',
   const steps = Math.max(40, Math.min(600, Math.round(bodies[1].trailDays * 0.15 / DT)))
   for (let i = 0; i < steps; i++) integrate(bodies)
   assert.deepEqual(path.at(-1), bodies[1].position)
+})
+
+test('moving-frame trails interpolate common dates and clip missing reference history', () => {
+  const points: TrailPoint[] = [-1,0,1,1.5,2,3].map(day => ({day,position:[day * 2 + 1, day * 3 - 2, -day + 3]}))
+  const anchor: TrailPoint[] = [{day:0,position:[0,0,0]}, {day:2,position:[4,6,-2]}]
+  const before = structuredClone(points)
+  assert.deepEqual(relativeTrail(points,anchor), [0,1,1.5,2].map(day => ({day,position:[1,-2,3]})))
+  assert.deepEqual(relativeTrail(points,[]), [])
+  assert.deepEqual(relativeTrail(points,[{day:2,position:[0,0,0]},anchor[1]]), [{day:2,position:[1,-2,3]}])
+  assert.deepEqual(points,before)
+})
+
+test('a launch forecast in a moving reference follows the integrated separation', () => {
+  const bodies = createPreset('binary')
+  const boost: Vec = [0.015,0.002,-0.008]
+  for (const b of bodies) for (let k = 0; k < 3; k++) b.velocity[k] += boost[k]
+  const original = bodies.map(copyBody)
+  const work = prediction(bodies,bodies[1],bodies[0].id)
+  let result = work.next()
+  while (!result.done) result = work.next()
+  assert.deepEqual(bodies,original)
+  assert.deepEqual(result.value[0],original[1].position)
+  const steps = Math.max(40, Math.min(600, Math.round(bodies[1].trailDays * 0.15 / DT)))
+  for (let i = 0; i < steps; i++) integrate(bodies)
+  const end = result.value.at(-1)!
+  for (let k = 0; k < 3; k++) {
+    const expected = bodies[1].position[k] - (bodies[0].position[k] - original[0].position[k])
+    assert.ok(Math.abs(end[k] - expected) < 1e-13)
+  }
 })
 
 test('swept contacts catch an entire crossing within one step', () => {

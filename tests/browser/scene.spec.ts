@@ -5,7 +5,7 @@ import type { State, WorkerMessage } from '../../src/model'
 // Observe the public worker boundary without changing application state.
 declare global {
   interface Window {
-    testOrbit: { state?: State; previews: number; lastPreview: number; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number }
+    testOrbit: { state?: State; previews: number; lastPreview: number; previewFrame: string; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number }
   }
 }
 
@@ -18,7 +18,7 @@ async function openSandbox(page: Page) {
   })
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   await page.addInitScript(() => {
-    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0 }
+    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, previewFrame:'', hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0 }
     const RealWorker = window.Worker
     window.Worker = class extends RealWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -28,7 +28,7 @@ async function openSandbox(page: Page) {
             seen.state = event.data.state
             seen.hits += seen.state.collisions.length
             if (seen.pauseRequested && !seen.state.playing) { seen.acks.push(performance.now()-seen.pauseRequested); seen.pauseRequested = 0 }
-          } else { seen.previews++; seen.lastPreview = event.data.path.length }
+          } else { seen.previews++; seen.lastPreview = event.data.path.length; seen.previewFrame = event.data.reference ?? 'system' }
         })
       }
     }
@@ -119,11 +119,22 @@ test('camera references, close-up, pan, zoom and Home work independently of edit
   const reference = page.locator('#reference-toggle')
   await reference.click()
   await page.locator('#reference-list').getByRole('button',{name:'Pelagos'}).click()
+  const priorToAiming = await current(page)
   await page.locator('.body-row[data-body="ember"]').click()
   await expect(page.locator('#inspector-name')).toHaveText('Ember')
   await expect(reference).toHaveAccessibleName('Camera reference, Pelagos')
-  await page.getByRole('button',{name:'Close inspector'}).click()
+  await page.getByRole('button',{name:'Aim velocity',exact:true}).click()
+  const aim = await pointOnStage(page,.37,.61)
+  await page.mouse.move(aim.x,aim.y); await page.mouse.down()
+  await page.waitForFunction(() => window.testOrbit.previewFrame === 'pelagos' && window.testOrbit.lastPreview > 3)
+  await page.keyboard.press('Escape'); await page.mouse.up()
+  expect((await current(page)).bodies).toEqual(priorToAiming.bodies)
   await reference.click()
+  const relative = page.getByRole('switch',{name:'Body-relative trails'})
+  await expect(relative).toHaveAttribute('aria-checked','true')
+  await relative.click()
+  await expect(relative).toHaveAttribute('aria-checked','false')
+  await relative.click()
   await page.getByRole('button',{name:'View close-up'}).click()
   const zoom = () => page.locator('#zoom-level').evaluate(node => Number.parseFloat(node.textContent!))
   await expect.poll(zoom).toBeGreaterThan(3)

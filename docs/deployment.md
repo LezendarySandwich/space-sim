@@ -26,6 +26,8 @@ npm run preview
 
 The production directory is `dist/`. For a Git-connected static host, select `feat/orbital-sandbox`, use `npm ci && npm run build` as the build command, and publish `dist`. For a local generic server, run `python3 -m http.server 4173 --directory dist` and open `http://localhost:4173/`.
 
+To regenerate the downloadable ZIP, run `npm run release:static` with Python 3.8 or later available as `python3`. It builds `dist/`, gives archive entries stable names, permissions and timestamps, verifies every archived byte against `dist/`, and prints the SHA-256 digest before the release is published.
+
 ## Repeat the browser checks
 
 Build first. The suite starts and stops its own server, mounts the production files under `/space-sim/`, and exercises desktop and touch in Chromium.

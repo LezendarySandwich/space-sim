@@ -205,7 +205,7 @@ function queuePrediction(force = false) {
   const now = performance.now()
   if (force || now - predictionSent > 52) {
     predictionSent = now
-    send({ type:'predict', body:drag.body, sequence })
+    send({ type:'predict', body:drag.body, sequence, reference:view.pathReference })
   }
 }
 function applyPointer(x: number,y: number) {
@@ -343,10 +343,13 @@ function syncNavigation() {
   if (signature === navSignature) return
   navSignature = signature
   const anchor = bodies.find(b => b.id === nav.reference)
+  view.refreshTrails()
   const name = anchor?.name ?? (nav.reference === 'free' ? 'Free camera' : 'System center')
   el('reference-name').textContent = name
   el('reference-toggle').setAttribute('aria-label','Camera reference, ' + name)
   el('reference-closeup').hidden = !anchor
+  el('relative-trails').hidden = !anchor
+  el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
   const options = [{id:'system',name:'System center',color:''}, {id:'free',name:'Free camera',color:''}, ...bodies]
   const list = el('reference-list')
   list.replaceChildren()
@@ -389,6 +392,10 @@ stage.addEventListener('dblclick', event => {
 })
 el('reference-toggle').onclick = () => panel('reference-panel','reference-toggle',el('reference-panel').hidden)
 el('reference-closeup').onclick = () => flyTo(view.following)
+el('relative-trails').onclick = () => {
+  view.setBodyRelativeTrails(!view.bodyRelativeTrails)
+  el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
+}
 for (const mode of ['orbit','pan'] as const) el('camera-' + mode).onclick = () => { endMode(); view.navigation.setDragMode(mode) }
 el('zoom-in').onclick = () => view.zoom(0.72)
 el('zoom-out').onclick = () => view.zoom(1 / 0.72)
@@ -480,7 +487,7 @@ function paintState(next: State) {
 }
 worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
   if (event.data.type === 'state') paintState(event.data.state)
-  else if (event.data.sequence === sequence && drag) view.preview(event.data.path)
+  else if (event.data.sequence === sequence && event.data.reference === view.pathReference && drag) view.preview(event.data.path)
 }
 worker.onerror = () => notify('Simulation interrupted. Reload to restart the worker.')
 loadPreset(preset)
