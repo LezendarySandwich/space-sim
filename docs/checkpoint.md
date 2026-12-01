@@ -1,7 +1,9 @@
-# Playable checkpoint
+# Release checkpoint
 
-The first playable milestone is `f6914d4` on `feat/orbital-sandbox`. The sandbox starts running, supports live placement and precise edits, and lets players replay or replace a recorded future.
+**Working branch** — `feat/orbital-sandbox`. The first playable commit is `f6914d4`. The desktop and touch verification milestone is `26b1d90`.
 
-The production build passed seven numerical and history tests and four Chromium browser scenarios. The desktop loop aimed a velocity, introduced a fourth body, changed speed, rewound, and branched. A 390 × 844 touch profile also completed placement, aiming, rewind, a camera drag, and persisted mute and volume. At 16× the desktop pause command took 28 ms to acknowledge in this run.
+**Working now** — The sandbox opens on three moving bodies. Players can load all four presets, build a system from scratch, aim with a trajectory preview, add bodies during playback, edit exact values, follow a body, hear impacts, and branch from recorded history.
 
-Next, check touch scrubbing and pinch zoom, finish the release archive, and record deployment steps and verification evidence.
+**Verified** — A clean install, TypeScript check, static build, and eight numerical and history tests passed. All six browser scenarios passed twice on the build and again on the extracted archive. Touch checks used Chromium device emulation. [Results and screenshots](verification.md)
+
+**Next** — Publish the contents of the verified ZIP to the chosen static host. [Production ZIP](../release/orbital-static.zip) · [Deployment steps](deployment.md)

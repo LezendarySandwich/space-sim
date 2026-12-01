@@ -162,7 +162,9 @@ function endMode() {
   if (drag && !drag.place) send({type:'hold',held:false})
   if (drag && stage.hasPointerCapture(drag.id)) stage.releasePointerCapture(drag.id)
   drag = undefined; tap = undefined; mode = 'none'; sequence++
-  view.aim(); view.controls.enabled = true; stage.classList.remove('placing','adding')
+  view.aim()
+  if (state) el('run-state').querySelector('span')!.textContent = state.playing ? 'RUNNING' : 'PAUSED'
+  view.controls.enabled = true; stage.classList.remove('placing','adding')
   el('mode-banner').hidden = true
   el('empty-scene').hidden = state?.bodies.length !== 0
 }
@@ -186,6 +188,10 @@ el('cancel-mode').onclick = endMode
 function queuePrediction(force = false) {
   if (!drag) return
   view.aim(drag.body, drag.place)
+  const magnitude = Math.hypot(...drag.body.velocity)
+  el('mode-help').textContent = magnitude.toPrecision(3) + ' AU/day · ' + (drag.place ? 'Release to launch' : 'Release to apply velocity')
+  el('mode-banner').hidden = false
+  if (!drag.place) el('run-state').querySelector('span')!.textContent = 'AIMING'
   const now = performance.now()
   if (force || now - predictionSent > 52) {
     predictionSent = now
@@ -255,7 +261,7 @@ stage.addEventListener('pointerup', event => {
 }, {capture:true})
 stage.addEventListener('pointercancel', event => { if (drag?.id === event.pointerId) endMode(); tap = undefined })
 stage.addEventListener('lostpointercapture', event => { if (drag?.id === event.pointerId) endMode() })
-view.velocityHandle.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openInspector(); el<HTMLInputElement>('body-mass')?.focus() } })
+view.velocityHandle.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openInspector(); el('exact-form')?.querySelector<HTMLInputElement>('[data-group="velocity"]')?.focus() } })
 
 function loadPreset(id: PresetId) {
   endMode(); preset = id; serial = 0; awaitingBody = ''; seekingIndex = pendingSeek = undefined

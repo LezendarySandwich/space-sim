@@ -5,16 +5,20 @@ import type { State, WorkerMessage } from '../../src/model'
 // Observe the public worker boundary without changing application state.
 declare global {
   interface Window {
-    testOrbit: { state?: State; previews: number; lastPreview: number; hits: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number }
+    testOrbit: { state?: State; previews: number; lastPreview: number; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number }
   }
 }
 
 async function openSandbox(page: Page) {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.protocol.startsWith('http') && url.hostname !== '127.0.0.1') errors.push('External request to ' + url.origin)
+  })
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   await page.addInitScript(() => {
-    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, hits:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0 }
+    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0 }
     const RealWorker = window.Worker
     window.Worker = class extends RealWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -30,6 +34,7 @@ async function openSandbox(page: Page) {
     }
     window.AudioContext = class extends AudioContext {
       constructor(options?: AudioContextOptions) { super(options); seen.contexts.push(this) }
+      createOscillator() { seen.oscillators++; return super.createOscillator() }
     }
     document.addEventListener('click', e => {
       if ((e.target as Element).closest('#play') && seen.state?.playing) seen.pauseRequested = performance.now()
@@ -58,6 +63,9 @@ test('desktop opens directly into the running, editable three-body preset', asyn
   await saveView(page, info, 'desktop')
   await expect(page.locator('#space-canvas')).toBeVisible()
   expect(page.workers()).toHaveLength(1)
+  const center = await pointOnStage(page,0.5,0.5)
+  await page.mouse.click(center.x,center.y)
+  await expect(page.locator('#inspector-name')).toHaveText('Helios')
   expect(errors).toEqual([])
 })
 
@@ -220,7 +228,8 @@ test.describe('touch controls', () => {
     const errors = await openSandbox(page)
     await expect(page.getByRole('button',{name:'System',exact:true})).toBeVisible()
     await expect(page.getByRole('button',{name:'Add body',exact:true})).toBeVisible()
-    await expect(page.locator('.touch-hint')).toBeVisible()
+    await expect(page.locator('.touch-hint')).toHaveText('Tap a body to edit')
+    await expect(page.locator('#mobile-add')).toHaveText('Add body')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await saveView(page,info,'touch')
     await page.getByRole('button',{name:'Open sandbox guide'}).tap()
@@ -246,6 +255,11 @@ test.describe('touch controls', () => {
     await expect(page.locator('#run-state')).toHaveText('RUNNING')
     await page.getByRole('button',{name:'16 times speed'}).tap()
     await expect.poll(async () => (await current(page)).speed).toBe(16)
+    await page.waitForFunction(() => window.testOrbit.state!.day > 30)
+    const bar = (await page.getByRole('slider',{name:'Rewind history'}).boundingBox())!
+    await page.touchscreen.tap(bar.x+bar.width*0.35,bar.y+bar.height/2)
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    await expect.poll(async () => { const s=await current(page); return s.cursor > s.start && s.cursor < s.end }).toBe(true)
     await page.getByRole('button',{name:'Rewind to start'}).tap()
     await expect.poll(async () => (await current(page)).day).toBe(0)
     await expect(page.locator('.body-row')).toHaveCount(3)
@@ -253,6 +267,19 @@ test.describe('touch controls', () => {
     const before = await axis.getAttribute('d')
     await swipe(drop.x,drop.y,59,27)
     await expect.poll(() => axis.getAttribute('d')).not.toBe(before)
+    const labelDistance = () => page.evaluate(() => {
+      const a = document.querySelector('.body-label[data-body="sun"]')!.getBoundingClientRect()
+      const b = document.querySelector('.body-label[data-body="pelagos"]')!.getBoundingClientRect()
+      return Math.hypot(a.x-b.x,a.y-b.y)
+    })
+    const previousDistance = await labelDistance()
+    const pinch = await pointOnStage(page,0.46,0.4)
+    const fingers = (spread:number) => [{x:pinch.x-spread,y:pinch.y,id:0},{x:pinch.x+spread,y:pinch.y,id:1}]
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(22)})
+    for (const spread of [28,35,43,52]) await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(spread)})
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await expect.poll(labelDistance).toBeGreaterThan(previousDistance*1.25)
+    await page.getByRole('button',{name:'Fit system to view'}).tap()
     await page.getByRole('button',{name:'Add body',exact:true}).tap()
     await page.touchscreen.tap(drop.x+10,drop.y-22)
     await expect(page.locator('.body-row')).toHaveCount(4)
@@ -272,4 +299,66 @@ test.describe('touch controls', () => {
     await expect(page.locator('#volume')).toHaveValue(storedVolume)
     expect(errors).toEqual([])
   })
+})
+
+test('desktop sound unlocks on a gesture and only discrete actions synthesize effects', async ({page}) => {
+  const errors = await openSandbox(page)
+  const tones = () => page.evaluate(() => window.testOrbit.oscillators)
+  expect(await page.evaluate(() => window.testOrbit.contexts.length)).toBe(0)
+  await page.getByRole('button',{name:'Sound settings'}).click()
+  await expect.poll(() => page.evaluate(() => window.testOrbit.contexts[0]?.state)).toBe('running')
+  await expect(page.getByRole('slider',{name:'Sound volume'})).toHaveValue('55')
+  await page.getByRole('slider',{name:'Sound volume'}).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('#volume-value')).toHaveText('54%')
+  await page.getByRole('switch',{name:'Mute effects'}).click()
+  await page.getByRole('button',{name:'Blank canvas',exact:true}).click()
+  await page.locator('#first-body').click()
+  const star = await pointOnStage(page,0.42,0.56)
+  await page.mouse.click(star.x,star.y)
+  await expect(page.locator('.body-row')).toHaveCount(1)
+  expect(await tones()).toBe(0)
+  await page.getByRole('button',{name:'Sound settings'}).click()
+  await page.getByRole('switch',{name:'Mute effects'}).click()
+  await page.locator('#add-body').click()
+  const p = await pointOnStage(page,0.28,0.42)
+  await page.mouse.move(p.x,p.y); await page.mouse.down()
+  const onPlace = await tones()
+  expect(onPlace).toBeGreaterThan(0)
+  await page.mouse.move(p.x+42,p.y-26,{steps:4}); await page.mouse.up()
+  await expect(page.locator('.body-row')).toHaveCount(2)
+  const onLaunch = await tones()
+  expect(onLaunch).toBeGreaterThan(onPlace)
+  await page.locator('#add-body').click()
+  await page.mouse.move(star.x,star.y); await page.mouse.down()
+  const beforeMerge = await tones()
+  await page.mouse.up()
+  await expect(page.locator('#toast')).toContainText('merged')
+  const onCollision = await tones()
+  expect(onCollision).toBeGreaterThan(beforeMerge)
+  await page.getByRole('button',{name:'16 times speed'}).click()
+  await page.getByRole('button',{name:'Play simulation'}).click()
+  await page.waitForFunction(() => window.testOrbit.state!.day >= 4)
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  expect(await tones()).toBe(onCollision)
+  expect(errors).toEqual([])
+})
+
+test('timeline and sound controls fit small phones, tablets, and landscape', async ({page}) => {
+  const errors = await openSandbox(page)
+  for (const [width,height] of [[320,568],[768,1024],[844,390]]) {
+    await page.setViewportSize({width,height})
+    for (const selector of ['#play','#rewind','#step','[data-speed="0.25"]','[data-speed="16"]','#audio-toggle']) {
+      const box = (await page.locator(selector).boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      expect(box.x+box.width).toBeLessThanOrEqual(width+1)
+      expect(box.y+box.height).toBeLessThanOrEqual(height+1)
+    }
+    await page.getByRole('button',{name:'Sound settings'}).click()
+    await expect(page.locator('#volume')).toBeInViewport({ratio:1})
+    await page.getByRole('button',{name:'Sound settings'}).click()
+  }
+  expect(errors).toEqual([])
 })

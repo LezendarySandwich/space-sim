@@ -93,3 +93,23 @@ test('teleporting starts a fresh trail and rewinding restores the old one', () =
   t.seek(0)
   assert.equal(t.trails(seeds).terra.length,2)
 })
+
+test('the circular orbit remains bound over twenty orbital periods', () => {
+  const bodies = createPreset('binary')
+  const mu = G * (bodies[0].mass + bodies[1].mass)
+  const energy = () => {
+    const r = Math.hypot(...bodies[1].position.map((v,k) => v - bodies[0].position[k]))
+    const speed = Math.hypot(...bodies[1].velocity.map((v,k) => v - bodies[0].velocity[k]))
+    return 0.5 * speed * speed - mu / r
+  }
+  const initial = energy()
+  let peakRelativeError = 0
+  const steps = Math.ceil(20 * 2 * Math.PI / Math.sqrt(mu) / DT)
+  for (let i=0; i<steps; i++) {
+    integrate(bodies)
+    peakRelativeError = Math.max(peakRelativeError,Math.abs((energy()-initial)/initial))
+  }
+  console.log({ twentyOrbitEnergyError:peakRelativeError })
+  assert.equal(bodies.length,2)
+  assert.ok(peakRelativeError < 1e-8)
+})

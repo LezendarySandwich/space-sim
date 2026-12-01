@@ -271,3 +271,19 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .inspector { top:5px; bottom:auto; max-height:calc(100% - 10px); }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none !important; } }
+.desktop-glyph { display: inline-flex; }
+.touch-glyph { display: none; }
+@media (pointer:coarse), (max-width:760px) {
+  .desktop-hint,.desktop-glyph { display: none; }
+  .touch-hint { display: inline; }
+  .touch-glyph { display: inline-flex; }
+  .velocity-handle { width: 44px; height: 44px; }
+}
+@media (max-width:370px) {
+  .topbar { gap: 9px; padding: 0 11px; }
+  .timeline { padding-left: 10px; padding-right: 10px; }
+  .transport { gap: 3px; }
+  .transport-button { min-width: 35px; }
+  .play-button { min-width: 59px; }
+  .speed-options button { min-width: 31px; padding: 0 3px; }
+}

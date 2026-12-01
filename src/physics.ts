@@ -47,8 +47,17 @@ export function mergeContacts(bodies: Body[]): Collision[] {
   return events
 }
 
+function kick(bodies: Body[], halfStep: number) {
+  const acceleration = accelerate(bodies)
+  for (let i = 0; i < bodies.length; i++) {
+    for (let k = 0; k < 3; k++) bodies[i].velocity[k] += acceleration[i][k] * halfStep
+  }
+}
+
 function drift(bodies: Body[], days: number) {
-  for (const b of bodies) for (let k = 0; k < 3; k++) b.position[k] += days * b.velocity[k]
+  for (const body of bodies) {
+    for (let k = 0; k < 3; k++) body.position[k] += days * body.velocity[k]
+  }
 }
 
 // The Verlet drift has constant velocities. Solve sphere contact along that segment
@@ -58,13 +67,13 @@ function firstContact(bodies: Body[], remaining: number) {
   for (let i = 0; i < bodies.length; i++) {
     for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i], b = bodies[j]
-      const x=b.position[0]-a.position[0], y=b.position[1]-a.position[1], z=b.position[2]-a.position[2]
-      const vx=b.velocity[0]-a.velocity[0], vy=b.velocity[1]-a.velocity[1], vz=b.velocity[2]-a.velocity[2]
-      const gap = x*x+y*y+z*z - (a.radius+b.radius)**2
+      const x = b.position[0] - a.position[0], y = b.position[1] - a.position[1], z = b.position[2] - a.position[2]
+      const vx = b.velocity[0] - a.velocity[0], vy = b.velocity[1] - a.velocity[1], vz = b.velocity[2] - a.velocity[2]
+      const gap = x * x + y * y + z * z - (a.radius + b.radius) ** 2
       if (gap <= 0) return {first:i,second:j,time:0}
-      const dot = x*vx+y*vy+z*vz
+      const dot = x * vx + y * vy + z * vz
       if (dot >= 0) continue
-      const discriminant = dot*dot - (vx*vx+vy*vy+vz*vz)*gap
+      const discriminant = dot * dot - (vx * vx + vy * vy + vz * vz) * gap
       if (discriminant < 0) continue
       const time = gap / (-dot + Math.sqrt(discriminant))
       if (time <= remaining && (!earliest || time < earliest.time)) earliest = {first:i,second:j,time}
@@ -75,8 +84,7 @@ function firstContact(bodies: Body[], remaining: number) {
 
 export function integrate(bodies: Body[], dt = DT, collisions = true): Collision[] {
   const events = collisions ? mergeContacts(bodies) : []
-  const before = accelerate(bodies)
-  for (let i=0;i<bodies.length;i++) for (let k=0;k<3;k++) bodies[i].velocity[k] += before[i][k]*dt*0.5
+  kick(bodies, dt * 0.5)
   let remaining = dt
   if (collisions) {
     let contact
@@ -87,8 +95,7 @@ export function integrate(bodies: Body[], dt = DT, collisions = true): Collision
     }
   }
   drift(bodies,remaining)
-  const after = accelerate(bodies)
-  for (let i=0;i<bodies.length;i++) for (let k=0;k<3;k++) bodies[i].velocity[k] += after[i][k]*dt*0.5
+  kick(bodies, dt * 0.5)
   return events
 }
 

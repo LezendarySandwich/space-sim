@@ -1,0 +1,38 @@
+# Deploy Orbital
+
+## Use the release archive
+
+1. Download and extract the [static production build](../release/orbital-static.zip).
+2. Upload the extracted contents to your static host's publish directory. Put `index.html` at the entry point and preserve `assets/`, `orbital.svg`, and `docs/licenses/`.
+3. Open the directory URL over HTTPS. A path such as `/space-sim/` works because all bundle and worker URLs are relative. Serve JavaScript with a JavaScript MIME type so the browser can load the module worker.
+4. Confirm the running three-body system appears, then pause and single-step. The day counter should advance by 0.25.
+
+A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching.
+
+## Build from the working branch
+
+Use Node.js 22.12 or later.
+
+```sh
+git clone --branch feat/orbital-sandbox https://github.com/LezendarySandwich/space-sim.git
+cd space-sim
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+The production directory is `dist/`. For a Git-connected static host, select `feat/orbital-sandbox`, use `npm ci && npm run build` as the build command, and publish `dist`. For a local generic server, run `python3 -m http.server 4173 --directory dist` and open `http://localhost:4173/`.
+
+## Repeat the browser checks
+
+Build first. The suite starts and stops its own server, mounts the production files under `/space-sim/`, and exercises desktop and touch in Chromium.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+With Chromium already installed, set `CHROMIUM_PATH` to its executable. The verification run used `CHROMIUM_PATH=/usr/bin/chromium npm run test:browser`. Screenshots from each run appear under `test-results/`.
+
+See the [verification results](verification.md) and [asset credits](credits.md).
