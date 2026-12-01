@@ -1,17 +1,23 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
+import { createPreset } from './src/presets'
+import { warmTrails } from './src/timeline'
 
-export default defineConfig({
+export default defineConfig(({isPreview}) => ({
   base: './',
+  // Integrate Neptune's 160-year trail at build time so selecting the preset remains immediate.
+  define: { __SOLAR_PRESET_TRAILS__: JSON.stringify(isPreview ? {} : warmTrails(createPreset('solar'), Infinity)) },
   build: { chunkSizeWarningLimit: 650, license: { fileName: 'docs/licenses/dependencies.md' } },
   worker: { format: 'es' },
   plugins: [{
     name: 'bundled-asset-notices',
     generateBundle() {
-      this.emitFile({
-        type: 'asset', fileName: 'docs/licenses/sky.md',
-        source: readFileSync(new URL('./docs/sky.md', import.meta.url), 'utf8'),
-      })
+      for (const notice of ['sky.md','earth.md']) {
+        this.emitFile({
+          type: 'asset', fileName: 'docs/licenses/' + notice,
+          source: readFileSync(new URL('./docs/' + notice, import.meta.url), 'utf8'),
+        })
+      }
       for (const [filename, source] of [
         ['dm-sans', '@fontsource-variable/dm-sans'],
         ['ibm-plex-mono', '@fontsource/ibm-plex-mono'],
@@ -24,4 +30,4 @@ export default defineConfig({
       }
     },
   }],
-})
+}))

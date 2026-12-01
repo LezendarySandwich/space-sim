@@ -71,7 +71,11 @@ export function buildUI() {
         <section class="display-section"><div class="section-heading"><h2>Display</h2>${icon('parameters',16)}</div>${switchRow('trails-switch','trails','Orbit trails')}${switchRow('labels-switch','tag','Body labels')}${switchRow('grid-switch','grid','Reference grid',false)}</section>
       </aside>
       <section id="stage" class="stage" aria-label="Simulation viewport">
-        <div class="stage-heading"><div id="run-state" class="state-chip"><i></i><span>RUNNING</span></div><h1 id="system-title">Three-body system</h1></div>
+        <div class="stage-heading"><div id="run-state" class="state-chip"><i></i><span>RUNNING</span></div><h1 id="system-title">Three-body system</h1>
+          <div class="solar-framing" id="solar-framing" role="group" aria-label="Solar System framing" hidden>
+            <button id="frame-all" aria-pressed="true" title="Frame all bodies in the Solar System">Whole system</button>
+            <button id="frame-inner" aria-pressed="false" title="Frame Mercury, Venus, Earth and Mars">Inner planets</button>
+          </div></div>
         <div class="view-tools">
           <button class="small dark-button mobile-system" id="open-system" aria-expanded="false" aria-controls="system-panel">${icon('panel',15)}System</button>
           <div class="popover-host reference-host"><button id="reference-toggle" class="small dark-button" aria-expanded="false" aria-controls="reference-panel" aria-label="Camera reference, System center">${icon('focus',16)}<span id="reference-name">System center</span>${icon('down',12)}</button>
@@ -105,8 +109,8 @@ export function buildUI() {
       <div class="guide-item">${icon('cursor')}<div><h3>Change an orbit</h3><p>Select a body in space or in the list. Drag its velocity handle, or enter exact values in the inspector.</p></div></div>
       <div class="guide-item">${icon('plus')}<div><h3>Place a planet</h3><p>Choose Add body. Press in the scene to place it, drag to aim, then release to launch. A tap gives it an orbital velocity around the strongest nearby body.</p></div></div>
       <div class="guide-item">${icon('rewind')}<div><h3>Try a different path</h3><p>Open History to pause. Drag the playhead to an earlier moment. Edit a body or place another to branch from that moment.</p></div></div>
-      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>Choose Orbit or Pan, then drag. Scroll, pinch, or use the zoom buttons to move closer. Choose a camera reference to travel with a body. Double-click a planet for a close-up. Home fits the whole system.</p></div></div>
+      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>Choose Orbit or Pan, then drag. Scroll, pinch, or use the zoom buttons to move closer. Double-click a planet for a close-up. In the Solar System, Inner planets frames Mercury through Mars. Home fits the whole system.</p></div></div>
       <div class="guide-item">${icon('trails')}<div><h3>Read a moving reference</h3><p>When you follow a body, its neighbors’ trails and launch previews show motion relative to it. Toggle Body-relative trails in the reference menu to see paths through the whole system. Aiming the reference body itself shows its path through the system.</p></div></div>
       <div class="shortcuts"><span><kbd>Space</kbd> Play / pause</span><span><kbd>A</kbd> Add body</span><span><kbd>F</kbd> Close-up</span><span><kbd>H</kbd> Home</span></div>
-      <p class="guide-credit">Milky Way panorama by <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a>, adapted under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p><button id="guide-done" class="primary">Back to sandbox</button></dialog>`
+      <p class="guide-credit">Milky Way panorama by <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a>, adapted under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Earth imagery by <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon</a>.</p><button id="guide-done" class="primary">Back to sandbox</button></dialog>`
 }

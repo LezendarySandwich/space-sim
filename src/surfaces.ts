@@ -1,6 +1,7 @@
 import * as THREE from 'three'
+import earthDayUrl from './assets/earth-day.webp'
+import type { Body, Kind } from './model'
 
-type Kind = 'star' | 'ocean' | 'rock' | 'gas' | 'ice'
 type SurfaceImage = {
   width: number
   height: number
@@ -286,20 +287,24 @@ function saturnRings() {
   return ring
 }
 
-export function makeCelestialSurface(kind: Kind, color: string, illuminator: THREE.Vector3, ringed = false): THREE.Group {
+export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): THREE.Group {
+  const {kind, color, ringed} = body
   const group = new THREE.Group()
   const base = new THREE.Color(color).getHex(THREE.SRGBColorSpace)
-  const image = paintSurface(kind, base)
-  const map = texture(image.pixels, image.width, image.height)
+  // Only the Solar System uses this geographic map. Fictional ocean worlds keep their own terrain.
+  const image = body.id === 'earth' && kind === 'ocean' ? undefined : paintSurface(kind, base)
+  const map = image ? texture(image.pixels, image.width, image.height) : new THREE.TextureLoader().load(earthDayUrl)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = THREE.RepeatWrapping
   const material = kind === 'star' ? starMaterial(map) : new THREE.MeshStandardMaterial({
     map, roughness: kind === 'ocean' ? 0.77 : 0.94,
-    bumpMap: image.relief ? texture(image.relief, image.width, image.height, true) : null,
+    bumpMap: image?.relief ? texture(image.relief, image.width, image.height, true) : null,
     bumpScale: kind === 'rock' ? 0.005 : 0.0016,
     emissive: new THREE.Color(color), emissiveIntensity: 0.026,
   })
   const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
   group.add(sphere)
-  group.rotation.z = ringed ? 0.46 : 0.16
+  group.rotation.z = ringed ? 0.46 : body.id === 'earth' ? THREE.MathUtils.degToRad(23.44) : 0.16
   if (kind === 'star') group.add(corona())
   if (kind === 'ocean' || kind === 'gas' || kind === 'ice') group.add(atmosphere(kind, illuminator))
   if (ringed) group.add(saturnRings())

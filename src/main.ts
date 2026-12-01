@@ -1,7 +1,7 @@
 import './style.css'
 import { SandboxAudio } from './audio'
 import { copyBody, MAX_BODIES, type Body, type BodyPatch, type Command, type PresetId, type State, type Vec, type WorkerMessage } from './model'
-import { makePlanet, PRESETS } from './presets'
+import { INNER_PLANETS, makePlanet, PRESETS } from './presets'
 import { SpaceView } from './space'
 import { buildUI, icon, iconButton } from './ui'
 
@@ -283,6 +283,8 @@ function loadPreset(id: PresetId) {
   endMode(); preset = id; serial = 0; awaitingBody = ''; seekingIndex = pendingSeek = undefined
   setHistory(false)
   el('system-title').textContent = PRESETS[id].title
+  el('solar-framing').hidden = id !== 'solar'
+  el('scene-hint').hidden = id === 'solar'
   selectBody('',false); view.fit(PRESETS[id].extent)
   if (id === 'blank') view.navigation.setReference('free')
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-pressed',String(b.dataset.preset === id))
@@ -339,7 +341,7 @@ let navSignature = ''
 function syncNavigation() {
   const nav = view.navigation
   const bodies = state?.bodies ?? []
-  const signature = [nav.reference, nav.dragMode, nav.angle, ...bodies.map(b => b.id + b.name + b.color)].join('|')
+  const signature = [preset, nav.reference, nav.dragMode, nav.angle, nav.framing, ...bodies.map(b => b.id + b.name + b.color)].join('|')
   if (signature === navSignature) return
   navSignature = signature
   const anchor = bodies.find(b => b.id === nav.reference)
@@ -350,6 +352,9 @@ function syncNavigation() {
   el('reference-closeup').hidden = !anchor
   el('relative-trails').hidden = !anchor
   el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
+  el('frame-all').setAttribute('aria-pressed',String(nav.framing === 'system'))
+  el('frame-inner').setAttribute('aria-pressed',String(nav.framing === 'inner'))
+  el<HTMLButtonElement>('frame-inner').disabled = !bodies.some(b => INNER_PLANETS.has(b.id))
   const options = [{id:'system',name:'System center',color:''}, {id:'free',name:'Free camera',color:''}, ...bodies]
   const list = el('reference-list')
   list.replaceChildren()
@@ -400,6 +405,13 @@ for (const mode of ['orbit','pan'] as const) el('camera-' + mode).onclick = () =
 el('zoom-in').onclick = () => view.zoom(0.72)
 el('zoom-out').onclick = () => view.zoom(1 / 0.72)
 el('fit').onclick = () => { view.fitSystem(); refreshInspector() }
+for (const id of ['frame-all','frame-inner']) el(id).onclick = () => {
+  endMode()
+  el('inspector').hidden = true
+  inspectId = ''
+  if (id === 'frame-inner') view.fitInnerPlanets()
+  else view.fitSystem()
+}
 for (const name of ['pointerdown','pointerup','keydown'] as const) window.addEventListener(name, () => audio.unlock(), {capture:true})
 function audioUI() {
   const muted = audio.muted || audio.volume === 0

@@ -3,12 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { DAYS_PER_SECOND, DT, type Body, type Collision, type State, type Trails, type Vec } from './model'
 import { CameraNavigation, type CameraAngle } from './navigation'
 import { relativeTrail } from './relativeTrail'
+import { INNER_PLANETS } from './presets'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
 import { createGrid, createSky, createStars, frameSky, OrbitPath } from './visuals'
 
 interface VisibleBody {
   surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
-  x: number; y: number; depth: number; inFront: boolean
+  x: number; y: number; depth: number; inFront: boolean; labelSide: number
 }
 
 export class SpaceView {
@@ -106,16 +107,30 @@ export class SpaceView {
     this.navigation.home(extent, new THREE.Vector3(), true)
   }
 
-  fitSystem() {
-    const bodies = this.state?.bodies ?? []
+  private centerOfMass(bodies: Body[]) {
     const center = new THREE.Vector3()
     let mass = 0
     for (const b of bodies) { center.addScaledVector(new THREE.Vector3(...b.position), b.mass); mass += b.mass }
     if (mass) center.divideScalar(mass)
+    return center
+  }
+
+  fitSystem() {
+    const bodies = this.state?.bodies ?? []
+    const center = this.centerOfMass(bodies)
     const radius = Math.max(this.extent, ...bodies.map(b => center.distanceTo(new THREE.Vector3(...b.position)) + b.displayRadius))
     this.navigation.home(radius, center)
   }
 
+  fitInnerPlanets() {
+    const bodies = this.state?.bodies ?? []
+    const planets = bodies.filter(b => INNER_PLANETS.has(b.id))
+    if (!planets.length) return
+    const sun = bodies.find(b => b.id === 'sun')
+    const center = sun ? new THREE.Vector3(...sun.position) : this.centerOfMass(bodies)
+    const radius = Math.max(sun?.displayRadius ?? 0.1, ...planets.map(b => center.distanceTo(new THREE.Vector3(...b.position)) + b.displayRadius))
+    this.navigation.innerPlanets(radius, sun?.id ?? 'system')
+  }
   setView(mode: CameraAngle) { this.navigation.setAngle(mode) }
   zoom(factor: number) { this.navigation.zoom(factor) }
   setFollow(id: string) { this.navigation.setReference(id || 'free') }
@@ -173,7 +188,7 @@ export class SpaceView {
     for (const body of state.bodies) {
       let item = this.visuals.get(body.id)
       if (!item) {
-        const surface = makeCelestialSurface(body.kind, body.color, this.starlight.position, body.ringed)
+        const surface = makeCelestialSurface(body, this.starlight.position)
         const label = document.createElement('button')
         label.type = 'button'; label.className = 'body-label'
         label.textContent = body.name; label.dataset.body = body.id
@@ -183,7 +198,7 @@ export class SpaceView {
         this.labels.append(label)
         const path = new OrbitPath()
         this.world.add(surface, path.line)
-        item = { surface, label, path, radius: body.displayRadius, x: 0, y: 0, depth: 0, inFront: false }
+        item = { surface, label, path, radius: body.displayRadius, x: 0, y: 0, depth: 0, inFront: false, labelSide: 0 }
         this.visuals.set(body.id, item)
       }
       if (item.label.textContent !== body.name) {
@@ -286,6 +301,50 @@ export class SpaceView {
     this.bursts.push({sprite, born: performance.now(), size: this.extent * 0.08})
   }
 
+  private layoutLabels(bodies: Body[]) {
+    const boxes: {x: number; y: number; width: number}[] = []
+    const chosen = bodies.find(b => b.id === this.selected)
+    const ordered = chosen ? [chosen, ...bodies.filter(b => b !== chosen)] : bodies
+    for (const b of ordered) {
+      const item = this.visuals.get(b.id)!
+      item.label.classList.toggle('chosen', b === chosen)
+      const onScreen = item.inFront && item.x >= 0 && item.x <= this.width && item.y >= 0 && item.y <= this.height
+      const eclipsed = onScreen && bodies.some(other => {
+        const front = this.visuals.get(other.id)!
+        return front.inFront && front.depth < item.depth &&
+          Math.hypot(front.x - item.x, front.y - item.y) + item.radius * 0.85 < front.radius
+      })
+      let visible = false
+      if (this.showLabels && onScreen && !eclipsed) {
+        // Width of the label's dot, padding and monospaced glyphs, in CSS pixels.
+        const width = Math.ceil(27 + b.name.length * 7.2)
+        const height = 23
+        const dx = item.radius * 0.67 + 9, dy = item.radius * 0.64
+        for (let n = 0; n < 4; n++) {
+          const side = (item.labelSide + n) % 4
+          const x = side % 2 === 0 ? item.x + dx : item.x - dx - width
+          const y = side < 2 ? item.y - dy - 18 : item.y + dy + 2
+          if (x < 4 || y < 4 || x + width > this.width - 4 || y + height > this.height - 4) continue
+          if (boxes.some(q => x < q.x + q.width + 2 && x + width + 2 > q.x && Math.abs(y - q.y) < height + 2)) continue
+          const coversPlanet = bodies.some(other => {
+            if (other === b) return false
+            const p = this.visuals.get(other.id)!
+            if (!p.inFront) return false
+            const px = THREE.MathUtils.clamp(p.x, x, x + width), py = THREE.MathUtils.clamp(p.y, y, y + height)
+            return Math.hypot(px - p.x, py - p.y) < p.radius + 2
+          })
+          if (coversPlanet) continue
+          item.labelSide = side
+          item.label.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'
+          boxes.push({x, y, width})
+          visible = true
+          break
+        }
+      }
+      item.label.hidden = !visible
+    }
+  }
+
   private render(time: number) {
     const dt = Math.max(0, Math.min((time - this.lastTime) / 1000, 0.08))
     this.lastTime = time
@@ -316,7 +375,6 @@ export class SpaceView {
     }
     this.sky.position.copy(this.camera.position)
     this.stars.position.copy(this.camera.position)
-    const labelBoxes: {x:number; y:number; w:number}[] = []
     const bodies = state?.bodies ?? []
     const trailAnchor = this.visuals.get(this.trailReference)?.surface.position
     for (const b of bodies) {
@@ -332,23 +390,7 @@ export class SpaceView {
       const p = this.pixel(item.surface.position)
       item.x = p.x; item.y = p.y; item.inFront = p.z >= -1 && p.z <= 1
     }
-    for (const b of bodies) {
-      const item = this.visuals.get(b.id)!
-      const lx = item.x + item.radius * 0.67 + 9, ly = item.y - item.radius * 0.64 - 18
-      const w = 25 + b.name.length * 7
-      const overlaps = labelBoxes.some(q => lx < q.x + q.w && lx + w > q.x && Math.abs(ly - q.y) < 22)
-      const blocked = bodies.some(other => {
-        const front = this.visuals.get(other.id)!
-        return front.inFront && front.depth < item.depth &&
-          Math.hypot(front.x - item.x, front.y - item.y) + item.radius * 0.85 < front.radius
-      })
-      item.label.hidden = !this.showLabels || !item.inFront || blocked || lx + w < 0 || lx > this.width || ly < 0 || ly > this.height || (b.id !== this.selected && overlaps)
-      if (!item.label.hidden) {
-        item.label.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)'
-        labelBoxes.push({x:lx, y:ly, w})
-      }
-      item.label.classList.toggle('chosen', b.id === this.selected)
-    }
+    this.layoutLabels(bodies)
     const chosen = this.draft ?? bodies.find(b => b.id === this.selected)
     this.arrow.visible = !!chosen
     this.velocityHandle.hidden = this.selection.hidden = !chosen

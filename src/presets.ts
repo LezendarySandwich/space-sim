@@ -1,5 +1,7 @@
 import { G, type Body, type Kind, type PresetId, type Vec } from './model'
 
+export const INNER_PLANETS = new Set(['mercury', 'venus', 'earth', 'mars'])
+
 export const PRESETS: Record<PresetId, { name: string; title: string; extent: number }> = {
   three: { name: 'Three-body', title: 'Three-body system', extent: 3.35 },
   binary: { name: 'Two-body', title: 'Two-body orbit', extent: 1.55 },

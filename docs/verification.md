@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Ten physics, history and reference-frame tests passed. The camera and timeline update has nine Chromium scenarios. The release was checked on the production build and on the extracted ZIP served from a plain static server under `/space-sim/`.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Twelve physics, history and reference-frame tests passed. All eleven Chromium scenarios passed on the production build and again on the extracted ZIP served from a plain static server under `/space-sim/`.
 
 ## Orbital accuracy
 
@@ -15,6 +15,8 @@ The two-body preset starts in a circular barycentric orbit with a separation of 
 
 The numerical suite also checked collision mass and linear momentum, a fast body crossing another in one tick, trajectory prediction against the real integration path, ring-buffer rollover, exact replay, alternate futures, same-day edits, and trail restoration after a position change.
 
+Neptune’s earliest displayed position is 58,720 simulated days before the opening frame. Its trail covers 348.99° measured by unwrapping successive orbital angles. A sampled Neptune position exactly matched a separate backward integration of the same initial bodies. A second test compared a short rolling history against a much longer buffer through repeated evictions, edits, seeking and branching. The displayed trails agreed exactly, including the trail break after moving a body.
+
 For the moving-frame check, both bodies received the same three-dimensional velocity boost. The predicted endpoint relative to the moving star matched direct integration within 10⁻¹³ AU per axis. A separate test checked historical interpolation, duplicate timestamps, missing reference history and preservation of the source samples.
 
 ## Browser results
@@ -24,7 +26,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 | Open a fresh profile | The running preset displayed three labeled bodies and their existing paths. The day counter advanced. Clicking the star opened its inspector. |
 | Aim a body | Dragging Pelagos's handle showed a dashed worker-predicted path and speed in AU/day. Releasing changed its velocity and continued playback. |
 | Add during playback | Pressing in the viewport, dragging, and releasing created a fourth body. The running indicator stayed active. |
-| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 53 ms on the production build and 50 ms on the extracted archive. |
+| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 51 ms on both the production build and the extracted archive. |
 | Review time | The live day display showed integers with the ruler hidden. The measured 1× rate stayed within 1.35–2.65 simulated days per second around the two-day target. Opening History paused, kept the endpoints fixed and exposed quarter-day keyboard scrubbing. |
 | Move the camera | Selecting Pelagos as the reference kept it centered while Ember was edited. Close-up filled over 28% of the shorter viewport dimension with the selected planet. Dragging in Pan released the reference, zoom controls changed magnification and Home restored 1× at the system center. Rewinding before the tracked fourth body existed restored the system-center reference. |
 | Aim at maximum zoom | On Earth in the Solar System, zooming beyond 1,600× kept the velocity handle inside the viewport. The edge indicator stayed draggable, displayed a worker forecast and applied the edited velocity. Home returned to 1×. |
@@ -32,6 +34,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 | Rewind and branch | Scrubbing back removed the fourth body. Scrubbing forward restored the exact original bodies and velocities. Returning to the start and setting Pelagos's X velocity to 0.029125 AU/day replaced the future and produced a different trajectory. |
 | Build from scratch and collide | A blank canvas accepted a star, exact mass and 3D component edits, and a planet at the same location. The merger combined their mass, flashed, displayed their names, and emitted one collision event. Rewind restored the pre-impact mass. |
 | Inspect the other presets | Two-body loaded two bodies. Solar System loaded the Sun and eight planets. Camera follow converged on Neptune. Labels, trails, zoom, fit, and the top-down view responded. |
+| Explore the inner Solar System | A tap framed the Sun, Mercury, Venus, Earth and Mars. All five labels passed pointer hit-testing on desktop and phone. Earth's label opened its inspector and Close-up showed the Blue Marble surface. Whole system restored the barycenter and 1×. Flying between regions while paused preserved every body, the date and the history length. |
 | Use audio | The context opened on the first gesture. Placement, launch, and collision created distinct one-shots. Muted placement was silent. Advancing frames at 16× produced no extra tones. Touch-set volume and mute survived reload. |
 
 ## First-use and touch checks
@@ -42,6 +45,8 @@ At 390 × 844 CSS pixels with a 2× pixel ratio, Chromium touch emulation comple
 
 [Desktop opening scene](media/desktop.png) · [Touch opening scene](media/touch.png) · [Pelagos close-up](media/closeup.webp) · [Velocity aiming](media/aiming.png) · [Paused history](media/history.webp)
 
+In the earlier Solar System overview, only five labels were readable on desktop and three on a 390-pixel-wide phone. With the new framing, the full overview shows the planets’ fading outer paths, and Inner planets brings the four rocky worlds into tapping range. Neptune’s overview label also fits fully inside the phone screen. The opening fictional three-body system makes no request for the Earth texture. [Whole Solar System](media/solar-whole.webp) · [Inner planets](media/solar-inner.webp) · [Phone view](media/solar-touch.webp) · [Earth close-up](media/earth.webp)
+
 ## Hosted verification
 
 Version 4 publishes working-branch commit `8f75210`. Authenticated HTTP requests returned the exact tested entry page, main JavaScript, worker, stylesheet, sky photograph and sky credit. Those six files totaled 2,309,224 bytes.
@@ -50,8 +55,8 @@ A fresh desktop Chromium session used the hosted files to aim Pelagos, launch a 
 
 ## Release contents
 
-The archive contains 19 files and is 1,958,099 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
+The archive contains 21 files and is 2,508,288 bytes. Each extracted file matched the production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and zero third-party HTTP requests.
 
-`SHA-256  b94b586c7e3793efe611ea1182fb49f6a478de485c4e4a5516a42fa8aa95dc93`
+`SHA-256  4a0b683cfbe21a0123b024bd039b8e84da4f2b3c201f5be0f0c87971c9944e51`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

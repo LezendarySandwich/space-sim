@@ -306,6 +306,9 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
 .reference-choice .ref-ball { width: 9px; height: 9px; margin: 0 3.5px; border-radius: 50%; box-shadow: inset -2px -2px 3px #0004; }
 .reference-choice[aria-pressed=true] { color: #f3d5a8; background: #292724; }
 .reference-check { margin-left: auto; }
+.solar-framing { display: inline-flex; align-items: center; gap: 2px; margin-top: 11px; padding: 3px; border: 1px solid #626b7b73; border-radius: 9px; background: #0b101bd9; backdrop-filter: blur(10px); pointer-events: auto; }
+.solar-framing button { min-height: 32px; padding: 0 11px; color: #c2c9d3; font-size: 13px; border-radius: 6px; }
+.solar-framing button[aria-pressed=true] { color: #f9dfb5; border-color: #64553e; background: #363028; }
 #relative-trails { padding: 8px; margin-top: 6px; border-top: 1px solid #343a44; border-radius: 0; min-height: 39px; }
 .reference-closeup { margin-top: 6px; color: #f0d8b4; border-color: #534a3c; }
 #reference-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -347,6 +350,8 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .camera-mode button,.camera-dock .home-button { flex-direction: column; gap: 2px; }
   .camera-dock button span { display: inline; font-size: 9px; line-height: 1; }
   .reference-choice,.reference-closeup { min-height: 42px; }
+  .solar-framing { margin-top: 9px; }
+  .solar-framing button { min-height: 38px; }
   .dock-divider { margin: 0 2px; }
   #zoom-level { min-width: 35px; font-size: 11px; }
   .sky-credit { bottom: 65px; left: 13px; right: auto; }

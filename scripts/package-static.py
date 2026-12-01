@@ -11,7 +11,7 @@ root = Path(__file__).resolve().parents[1]
 dist = root / "dist"
 release = root / "release" / "orbital-static.zip"
 files = {p.relative_to(dist).as_posix(): p for p in sorted(dist.rglob("*")) if p.is_file()}
-required = {"index.html", "orbital.svg", "docs/licenses/sky.md", "docs/licenses/dependencies.md"}
+required = {"index.html", "orbital.svg", "docs/licenses/sky.md", "docs/licenses/earth.md", "docs/licenses/dependencies.md"}
 if missing := required.difference(files):
     raise SystemExit("Production build is missing " + ", ".join(sorted(missing)))
 

@@ -1,7 +1,9 @@
-import { DAYS_PER_SECOND, DT, SPEEDS, type Collision, type Command, type State, type WorkerMessage } from './model'
+import { DAYS_PER_SECOND, DT, SPEEDS, type Collision, type Command, type State, type Trails, type WorkerMessage } from './model'
 import { prediction } from './physics'
 import { createPreset } from './presets'
 import { Timeline, warmTrails } from './timeline'
+
+declare const __SOLAR_PRESET_TRAILS__: Trails
 
 let timeline = new Timeline([])
 let prelude = {}
@@ -43,7 +45,7 @@ self.onmessage = (event: MessageEvent<Command>) => {
   switch (cmd.type) {
     case 'preset': {
       timeline = new Timeline(createPreset(cmd.preset))
-      prelude = warmTrails(timeline.bodies)
+      prelude = cmd.preset === 'solar' ? __SOLAR_PRESET_TRAILS__ : warmTrails(timeline.bodies)
       pendingPrediction = activePrediction = undefined
       pendingCollisions = []
       reset++; revision++

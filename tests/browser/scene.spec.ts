@@ -81,6 +81,62 @@ async function pointOnStage(page:Page, fx:number, fy:number) {
   return { x:rect.x + rect.width*fx, y:rect.y + rect.height*fy }
 }
 
+async function clickableLabels(page: Page) {
+  return page.locator('.body-label').evaluateAll(nodes => nodes.filter(node => {
+    const r = node.getBoundingClientRect()
+    return r.width > 0 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.body-label') === node
+  }).map(node => node.textContent))
+}
+
+async function selectedFrame(page: Page) {
+  return page.locator('.selection-ring').evaluate(node => {
+    const ring = node.getBoundingClientRect(), stage = document.getElementById('stage')!.getBoundingClientRect()
+    return { offset:Math.hypot(ring.x+ring.width/2-stage.x-stage.width/2, ring.y+ring.height/2-stage.y-stage.height/2),
+      fraction:ring.width/Math.min(stage.width,stage.height) }
+  })
+}
+
+test('Solar System framing reveals the rocky planets and geographic Earth without changing time', async ({page},info) => {
+  await page.setViewportSize({width:1440,height:900})
+  const errors = await openSandbox(page)
+  const inner = page.getByRole('button',{name:'Inner planets',exact:true})
+  await expect(inner).toBeHidden()
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('earth-day-')))).toBe(false)
+  await page.getByRole('button',{name:'Solar System',exact:true}).click()
+  await expect(page.locator('.body-row')).toHaveCount(9)
+  await page.waitForFunction(() => (window.testOrbit.state?.trails?.neptune?.[0]?.day ?? 0) < -55000)
+  await expect(page.getByRole('button',{name:'Whole system'})).toHaveAttribute('aria-pressed','true')
+  await saveView(page,info,'solar-whole')
+  await inner.click()
+  await expect(page.locator('#run-state')).toHaveText('RUNNING')
+  await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Sun')
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  const before = await current(page)
+  await expect.poll(() => clickableLabels(page)).toEqual(expect.arrayContaining(['Sun','Mercury','Venus','Earth','Mars']))
+  await expect(inner).toHaveAttribute('aria-pressed','true')
+  await saveView(page,info,'solar-inner')
+  await page.getByRole('button',{name:'Inspect Earth',exact:true}).click()
+  await expect(page.locator('#inspector-name')).toHaveText('Earth')
+  await page.getByRole('button',{name:'Close-up',exact:true}).click()
+  await expect.poll(() => page.locator('#zoom-level').evaluate(n => parseFloat(n.textContent!))).toBeGreaterThan(150)
+  await expect(inner).toHaveAttribute('aria-pressed','false')
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('earth-day-')))
+  await expect.poll(async () => (await selectedFrame(page)).offset).toBeLessThan(3)
+  await expect.poll(async () => (await selectedFrame(page)).fraction).toBeGreaterThan(.28)
+  await saveView(page,info,'earth')
+  await page.getByRole('button',{name:'Whole system'}).click()
+  await expect(page.locator('#zoom-level')).toHaveText('1.0×')
+  await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, System center')
+  const after = await current(page)
+  expect(after.bodies).toEqual(before.bodies)
+  expect(after.day).toBe(before.day)
+  expect(after.end).toBe(before.end)
+  await page.getByRole('button',{name:'Two-body',exact:true}).click()
+  await expect(inner).toBeHidden()
+  expect(errors).toEqual([])
+})
+
 test('live playback stays calm and opening history freezes the ruler', async ({page}, info) => {
   const errors = await openSandbox(page)
   const history = page.getByRole('button',{name:'History',exact:true})
@@ -138,13 +194,8 @@ test('camera references, close-up, pan, zoom and Home work independently of edit
   await page.getByRole('button',{name:'View close-up'}).click()
   const zoom = () => page.locator('#zoom-level').evaluate(node => Number.parseFloat(node.textContent!))
   await expect.poll(zoom).toBeGreaterThan(3)
-  const centered = () => page.locator('.selection-ring').evaluate(node => {
-    const ring = node.getBoundingClientRect(), stage = document.getElementById('stage')!.getBoundingClientRect()
-    return { offset:Math.hypot(ring.x+ring.width/2-stage.x-stage.width/2, ring.y+ring.height/2-stage.y-stage.height/2),
-      fraction:ring.width/Math.min(stage.width,stage.height) }
-  })
-  await expect.poll(async () => (await centered()).offset).toBeLessThan(3)
-  await expect.poll(async () => (await centered()).fraction).toBeGreaterThan(0.28)
+  await expect.poll(async () => (await selectedFrame(page)).offset).toBeLessThan(3)
+  await expect.poll(async () => (await selectedFrame(page)).fraction).toBeGreaterThan(0.28)
   await saveView(page,info,'closeup')
   await reference.click()
   await page.locator('#reference-list').getByRole('button',{name:'Free camera'}).click()
@@ -341,6 +392,29 @@ test('presets, display, follow, accurate edits, and one collision with rewind', 
 
 test.describe('touch controls', () => {
   test.use({ viewport:{width:390,height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true })
+  test('the Solar System region buttons and planet labels are reachable by touch', async ({page},info) => {
+    const errors = await openSandbox(page)
+    await page.locator('#open-system').tap()
+    await page.getByRole('button',{name:'Solar System',exact:true}).tap()
+    await expect(page.locator('.body-row')).toHaveCount(9)
+    await expect(page.getByRole('button',{name:'Inspect Neptune',exact:true})).toBeInViewport({ratio:1})
+    await expect.poll(() => clickableLabels(page)).toEqual(expect.arrayContaining(['Sun','Neptune']))
+    await page.getByRole('button',{name:'Inner planets',exact:true}).tap()
+    await expect.poll(() => clickableLabels(page)).toEqual(expect.arrayContaining(['Sun','Mercury','Venus','Earth','Mars']))
+    await saveView(page,info,'solar-touch')
+    const earth = (await page.getByRole('button',{name:'Inspect Earth',exact:true}).boundingBox())!
+    await page.touchscreen.tap(earth.x + earth.width / 2, earth.y + earth.height / 2)
+    await expect(page.locator('#inspector-name')).toHaveText('Earth')
+    await page.getByRole('button',{name:'Close inspector'}).tap()
+    await page.locator('#view-toggle').tap()
+    await page.getByRole('button',{name:'Top-down',exact:true}).tap()
+    await expect(page.locator('#frame-inner')).toHaveAttribute('aria-pressed','true')
+    await expect.poll(() => clickableLabels(page)).toEqual(expect.arrayContaining(['Sun','Mercury','Venus','Earth','Mars']))
+    await page.getByRole('button',{name:'Fit system to view'}).tap()
+    await expect(page.locator('#frame-all')).toHaveAttribute('aria-pressed','true')
+    await expect(page.locator('#zoom-level')).toHaveText('1.0×')
+    expect(errors).toEqual([])
+  })
   test('touch placement, camera, guide, branching, and persistent sound settings', async ({page},info) => {
     const errors = await openSandbox(page)
     await expect(page.getByRole('button',{name:'System',exact:true})).toBeVisible()

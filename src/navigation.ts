@@ -11,11 +11,14 @@ export class CameraNavigation {
   reference = 'system'
   angle: CameraAngle = 'perspective'
   dragMode: DragMode = 'orbit'
+  framing: 'system' | 'inner' | 'custom' = 'system'
   private extent = 3.35
   private homeDistance = 1
+  private innerRadius = 0
   private distanceGoal?: number
   private directionGoal?: THREE.Vector3
   private gestureStart?: THREE.Vector3
+  private gestureDistance = 0
   private held = false
   private center = new THREE.Vector3()
   private offset = new THREE.Vector3()
@@ -35,13 +38,22 @@ export class CameraNavigation {
     controls.zoomSpeed = 0.9
     controls.screenSpacePanning = true
     controls.addEventListener('start', () => {
+      if (this.distanceGoal !== undefined || this.directionGoal) this.customFraming()
       this.distanceGoal = this.directionGoal = undefined
       this.gestureStart = this.controls.target.clone()
+      this.gestureDistance = this.controls.getDistance()
     })
     controls.addEventListener('end', () => {
       this.releasePan()
+      if (this.gestureDistance && Math.abs(Math.log(this.controls.getDistance() / this.gestureDistance)) > 0.002) this.customFraming()
       this.gestureStart = undefined
     })
+  }
+
+  private customFraming() {
+    if (this.framing === 'custom') return
+    this.framing = 'custom'
+    this.changed()
   }
 
   private releasePan() {
@@ -59,12 +71,14 @@ export class CameraNavigation {
 
   setReference(id: string) {
     this.reference = id
+    this.framing = 'custom'
     this.controls.zoomToCursor = id === 'free'
     this.changed()
   }
 
   private viewDirection() {
     if (this.angle === 'top') return new THREE.Vector3(0, 1, 0.009).normalize()
+    if (this.framing === 'inner') return new THREE.Vector3(0.12, 0.80, 0.96).normalize()
     if (this.camera.aspect < 0.85) return PORTRAIT_DIRECTION.clone()
     return OVERVIEW_DIRECTION.clone()
   }
@@ -75,17 +89,41 @@ export class CameraNavigation {
     return extent * margin / (Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect)
   }
 
+  private innerDistance(aspect = this.camera.aspect) {
+    // Fit the diagonally viewed orbital plane, leaving room for the outermost label.
+    const limit = this.angle === 'top' ? 1 : 1.2
+    const halfAngle = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(aspect, limit))
+    return this.innerRadius * 1.15 / Math.sin(halfAngle)
+  }
+
+  innerPlanets(radius: number, anchor: string) {
+    this.innerRadius = radius
+    this.reference = anchor
+    this.framing = 'inner'
+    this.controls.zoomToCursor = false
+    this.directionGoal = this.viewDirection()
+    this.distanceGoal = this.innerDistance()
+    this.controls.maxDistance = Math.max(this.controls.maxDistance, this.distanceGoal * 2)
+    if (this.camera.far < this.controls.maxDistance * 2) {
+      this.camera.far = this.controls.maxDistance * 2
+      this.camera.updateProjectionMatrix()
+    }
+    this.changed()
+  }
+
   resize(oldAspect: number) {
     const limit = this.angle === 'top' ? 1 : 2.05
-    const factor = Math.min(oldAspect, limit) / Math.min(this.camera.aspect, limit)
+    const homeFactor = Math.min(oldAspect, limit) / Math.min(this.camera.aspect, limit)
+    const factor = this.framing === 'inner' ? this.innerDistance() / this.innerDistance(oldAspect) : homeFactor
     if (this.camera.position.lengthSq() > 0) {
       this.camera.position.sub(this.controls.target).multiplyScalar(factor).add(this.controls.target)
       if (this.distanceGoal !== undefined) this.distanceGoal *= factor
     }
-    this.homeDistance *= factor
+    this.homeDistance *= homeFactor
   }
 
   home(extent: number, center: THREE.Vector3, snap = false) {
+    this.framing = 'system'
     this.extent = extent
     this.homeDistance = this.fittedDistance(extent)
     this.controls.minDistance = 0.045
@@ -106,16 +144,17 @@ export class CameraNavigation {
   }
 
   setAngle(value: CameraAngle) {
+    const previousHome = this.homeDistance
     this.angle = value
+    this.homeDistance = this.fittedDistance(this.extent)
     this.directionGoal = this.viewDirection()
-    if (this.reference === 'system') {
-      this.distanceGoal = this.fittedDistance(this.extent) / Math.max(0.01, this.homeDistance / this.controls.getDistance())
-      this.homeDistance = this.fittedDistance(this.extent)
-    }
+    if (this.framing === 'inner') this.distanceGoal = this.innerDistance()
+    else if (this.reference === 'system') this.distanceGoal = this.homeDistance * (this.controls.getDistance() / previousHome)
     this.changed()
   }
 
   zoom(factor: number) {
+    this.customFraming()
     this.distanceGoal = THREE.MathUtils.clamp((this.distanceGoal ?? this.controls.getDistance()) * factor,
       this.controls.minDistance, this.controls.maxDistance)
   }

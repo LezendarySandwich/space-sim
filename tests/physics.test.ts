@@ -4,7 +4,7 @@ import { createPreset } from '../src/presets'
 import { copyBody, DT, G, type TrailPoint, type Vec } from '../src/model'
 import { relativeTrail } from '../src/relativeTrail'
 import { integrate, mergeContacts, prediction } from '../src/physics'
-import { Timeline } from '../src/timeline'
+import { Timeline, warmTrails } from '../src/timeline'
 
 test('a circular two-body orbit returns after its analytical period', () => {
   const bodies = createPreset('binary')
@@ -22,6 +22,52 @@ test('a circular two-body orbit returns after its analytical period', () => {
   const closure = Math.hypot(...relative().map((v, i) => v - start[i]))
   console.log({ periodDays: period, maxRadiusErrorAU: maxRadiusError, closureAU: closure })
   assert.ok(maxRadiusError < 0.00002 && closure < 0.0001)
+})
+
+test('solar prehistory traces the outer orbits with the same Newtonian integrator', () => {
+  const bodies = createPreset('solar')
+  const unchanged = bodies.map(copyBody)
+  const trails = warmTrails(bodies, Infinity)
+  assert.deepEqual(bodies,unchanged)
+  for (const b of bodies) {
+    const path = trails[b.id]
+    assert.ok(path[0].day < -0.97 * b.trailDays, b.name)
+    assert.ok(path.length >= 150 && path.length <= 200, b.name)
+  }
+  const neptune = trails.neptune
+  let sweep = 0
+  for (let i = 1; i < neptune.length; i++) {
+    const [x,,z] = neptune[i-1].position, [nx,,nz] = neptune[i].position
+    sweep += Math.atan2(x*nz - z*nx,x*nx + z*nz)
+  }
+  assert.ok(sweep > 5.8 && sweep < 6.5)
+  const latest = neptune.at(-1)!
+  for (let tick = 0; tick < -latest.day / DT; tick++) integrate(bodies,-DT,false)
+  assert.deepEqual(latest.position,bodies.at(-1)!.position)
+  console.log({neptuneSeedDays:-neptune[0].day, neptuneArcDegrees:sweep * 180 / Math.PI})
+})
+
+test('long drawing trails survive rewind-buffer rollover, same-day edits and branches', () => {
+  const body = createPreset('binary')[1]
+  body.trailDays = 100
+  const rolling = new Timeline([body],11), wide = new Timeline([body],800)
+  const seed = {terra:[{day:-1,position:[0,0,1] as Vec}]}
+  for (let step = 0; step < 73; step++) {
+    if (step % 4 === 0) {
+      rolling.edit('terra',{velocity:[step / 100,null,null]})
+      wide.edit('terra',{velocity:[step / 100,null,null]})
+    }
+    rolling.step(); wide.step()
+    assert.deepEqual(rolling.trails(seed),wide.trails(seed))
+  }
+  assert.ok(rolling.start > 0)
+  assert.ok(rolling.trails(seed).terra.some(p => p.day < rolling.frame(rolling.start).tick * DT))
+  rolling.seek(rolling.start); wide.seek(rolling.cursor)
+  assert.deepEqual(rolling.trails(seed),wide.trails(seed))
+  rolling.edit('terra',{position:[8,null,null]}); wide.edit('terra',{position:[8,null,null]})
+  assert.equal(rolling.trails(seed).terra.length,1)
+  for (let i=0; i<38; i++) { rolling.step(); wide.step() }
+  assert.deepEqual(rolling.trails(seed),wide.trails(seed))
 })
 
 test('a merge conserves mass and linear momentum and fires once', () => {
