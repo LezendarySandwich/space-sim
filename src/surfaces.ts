@@ -392,6 +392,7 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
       const rift=placeLandmark('rift',createEmberRift())
       group.add(rift)
       group.userData.riftLight=lightRift(rift,material)
+      group.userData.updateRift=rift.userData.updateActivity
     }
   }
   group.rotation.z = ringed ? 0.46 : body.id === 'earth' ? THREE.MathUtils.degToRad(23.44) : 0.16

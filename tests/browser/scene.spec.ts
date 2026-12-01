@@ -5,7 +5,7 @@ import type { State, WorkerMessage } from '../../src/model'
 // Observe the public worker boundary without changing application state.
 declare global {
   interface Window {
-    testOrbit: { state?: State; previews: number; lastPreview: number; previewFrame: string; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number; pathDraws:number }
+    testOrbit: { state?: State; previews: number; lastPreview: number; previewFrame: string; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number; pathDraws:number; riftDay?:number }
   }
 }
 
@@ -19,6 +19,17 @@ async function openSandbox(page: Page, path='./') {
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   await page.addInitScript(() => {
     const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, previewFrame:'', hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0, pathDraws:0 }
+    const gl=WebGL2RenderingContext.prototype, riftUniforms=new WeakSet<WebGLUniformLocation>()
+    const uniformLocation=gl.getUniformLocation, scalar=gl.uniform1f
+    gl.getUniformLocation=function(program,name) {
+      const location=uniformLocation.call(this,program,name)
+      if (location && name==='riftDay') riftUniforms.add(location)
+      return location
+    }
+    gl.uniform1f=function(location,value) {
+      if (location && riftUniforms.has(location)) window.testOrbit.riftDay=value
+      return scalar.call(this,location,value)
+    }
     const paths=WebGL2RenderingContext.prototype.drawElementsInstanced
     WebGL2RenderingContext.prototype.drawElementsInstanced=function(...args) { seen.pathDraws++; return paths.apply(this,args) }
     const RealWorker = window.Worker
@@ -173,6 +184,27 @@ test('Cinder Rift arrives in manual matched flight with Pelagos over the horizon
   expect(errors).toEqual([])
 })
 
+test('the molten floor and ejecta follow simulation time through pause, step and rewind', async ({page}) => {
+  const errors=await openSandbox(page,'./#cinder-rift')
+  await expect(page.locator('#view-name')).toHaveText('3D view',{timeout:10000})
+  await page.locator('#play').click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  const materialDay=()=>page.evaluate(()=>window.testOrbit.riftDay)
+  const paused=await current(page)
+  await expect.poll(materialDay).toBe(paused.day)
+  await page.locator('[data-speed="16"]').click()
+  expect(await materialDay()).toBe(paused.day)
+  await page.locator('#step').click()
+  await expect.poll(materialDay).toBe(paused.day+.25)
+  await page.locator('#rewind').click()
+  await expect.poll(materialDay).toBe(0)
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.locator('#step').click()
+  await expect.poll(async()=>(await current(page)).day).toBe(.25)
+  expect(await materialDay()).toBe(0)
+  expect(errors).toEqual([])
+})
+
 test('the opening headland starts a coastal flyby and yields to spacecraft thrust', async ({page},info) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)
@@ -307,6 +339,72 @@ test('launch and rewind directly from the opening spacecraft on desktop and touc
     } finally {
       await context.close()
     }
+  }
+})
+
+test('History returns desktop and touch pilots to either side of the latest launch', async ({browser,baseURL},info) => {
+  for (const phone of [false,true]) {
+    const context=await browser.newContext({baseURL,hasTouch:phone,isMobile:phone,
+      viewport:phone ? {width:390,height:844} : {width:1280,height:800}})
+    try {
+      const page=await context.newPage(), errors=await openSandbox(page)
+      const press=async(selector:string)=>{
+        if (phone) await page.locator(selector).tap()
+        else await page.locator(selector).click()
+      }
+      await press('#fit')
+      await press('[data-speed="16"]')
+      await expect.poll(async()=>(await current(page)).day).toBeGreaterThan(12)
+      await press('#mobile-add')
+      const from=await pointOnStage(page,.63,.57), to={x:from.x+27,y:from.y-16}
+      const cdp=await context.newCDPSession(page)
+      if (phone) {
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]})
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[to]})
+      } else {
+        await page.mouse.move(from.x,from.y); await page.mouse.down(); await page.mouse.move(to.x,to.y,{steps:3})
+      }
+      await expect.poll(()=>page.evaluate(()=>window.testOrbit.lastPreview)).toBeGreaterThan(3)
+      if (phone) await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      else await page.mouse.up()
+      await expect(page.locator('.body-row')).toHaveCount(4)
+      const mark=await page.evaluate(()=>window.testOrbit.state!.lastPlacement!)
+      await expect.poll(async()=>(await current(page)).cursor).toBeGreaterThan(mark.index+(phone?360:160))
+      await press('#history-toggle')
+      await expect(page.locator('#run-state')).toHaveText('PAUSED')
+      const end=(await current(page)).end, jump=page.locator('#history-placement')
+      await expect(jump).toBeInViewport({ratio:1})
+      await expect(jump).toHaveAccessibleName(/Before Vega launched, Day/)
+      await expect(page.locator('#placement-tick')).toBeVisible()
+      const labels=page.locator('#ruler-days span'), days=await labels.allTextContents()
+      expect(days.length).toBeGreaterThan(0); expect(days.length).toBeLessThanOrEqual(4)
+      await saveView(page,info,phone?'launch-history-touch':'launch-history')
+      await press('#history-placement')
+      await expect.poll(async()=>(await current(page)).cursor).toBe(mark.index-1)
+      await expect(page.locator('.body-row')).toHaveCount(3)
+      expect((await current(page)).day).toBe(mark.day)
+      await expect(jump).toHaveAccessibleName(/After Vega launched, Day/)
+      expect(await labels.allTextContents()).toEqual(days)
+      await press('#history-placement')
+      await expect.poll(async()=>(await current(page)).cursor).toBe(mark.index)
+      await expect(page.locator('.body-row')).toHaveCount(4)
+      expect((await current(page)).end).toBe(end)
+      await press('#history-placement')
+      await expect(page.locator('.body-row')).toHaveCount(3)
+      await press('#mobile-add')
+      const q=await pointOnStage(page,.41,.55)
+      if (phone) await page.touchscreen.tap(q.x,q.y)
+      else await page.mouse.click(q.x,q.y)
+      await expect(page.locator('.body-row')).toHaveCount(4)
+      const branch=await current(page), replacement=await page.evaluate(()=>window.testOrbit.state!.lastPlacement!)
+      expect(branch.cursor).toBe(branch.end); expect(branch.end).toBeLessThan(end)
+      expect(replacement.kind).toBe('placement'); expect(replacement.name).not.toBe(mark.name)
+      expect(branch.bodies.some(b=>b.name===mark.name)).toBe(false)
+      expect(branch.day).toBe(mark.day)
+      await expect(jump).toHaveAccessibleName(new RegExp('Before '+replacement.name+' was placed'))
+      console.log('Launch return',phone?'touch':'desktop','crossed',end-mark.index,'recorded frames in one press')
+      expect(errors).toEqual([])
+    } finally { await context.close() }
   }
 })
 

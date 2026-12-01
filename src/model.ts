@@ -43,7 +43,16 @@ export const SPEEDS = [0.25, 1, 4, 16] as const
 export interface TrailPoint { position: Vec; day: number }
 export type Trails = Record<string, TrailPoint[]>
 
+export interface PlacementMark {
+  index: number
+  name: string
+  day: number
+  kind: 'launch' | 'placement'
+}
+
 export interface State {
+  lastPlacement?: PlacementMark
+  dayMarks?: {index:number; day:number}[]
   bodies: Body[]
   day: number
   playing: boolean
@@ -67,7 +76,7 @@ export type Command =
   | { type: 'step' }
   | { type: 'rewind' }
   | { type: 'seek'; index: number }
-  | { type: 'add'; body: Body }
+  | { type: 'add'; body: Body; kind?: PlacementMark['kind'] }
   | { type: 'edit'; id: string; patch: BodyPatch }
   | { type: 'predict'; body: Body; sequence: number; reference?: string }
   | { type: 'visibility'; visible: boolean }

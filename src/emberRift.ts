@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { riftActivity } from './riftActivity'
 
 type XZ = { x: number, z: number }
 type Vertex = { p: THREE.Vector3, color: THREE.Color, heat: number, softened?: boolean, coverage?: number }
@@ -295,6 +296,7 @@ function talus(rock: Surface) {
 
 function basaltMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors:true, side:THREE.DoubleSide, roughness:.98 })
+  material.color.setRGB(.61,.70,.91)
   // Baked bounce is limited to the inner shoulders. Fine mineral grain fades
   // with distance before it can make the surface sparkle in orbit.
   material.onBeforeCompile = shader => {
@@ -321,7 +323,9 @@ function basaltMaterial() {
         }
         float coarse=(stoneNoise(stonePosition*220.)-.5)*(1.-smoothstep(.001,.006,footprint));
         float fine=(stoneNoise(stonePosition*980.)-.5)*(1.-smoothstep(.00035,.0015,footprint));
-        diffuseColor.rgb*=1.+.23*coarse+.12*fine;`)
+        float strata=stonePosition.y*148.+stonePosition.z*13.+1.6*stoneNoise(stonePosition*22.);
+        float split=(1.-smoothstep(.08,.44,abs(sin(strata))))*(1.-smoothstep(.10,.60,fwidth(strata)));
+        diffuseColor.rgb*=(1.+.25*coarse+.16*fine)*(1.-.24*split);`)
       .replace('#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += heat*vec3(1.0,.30,.065);')
   }
@@ -356,8 +360,15 @@ export function createEmberRift(): THREE.Group {
   group.name='Ember Rift'
   const crust=rock.mesh(basaltMaterial())
   crust.name='Fractured crust and split ridge'
-  const core=lava.mesh(new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}))
+  const floor=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false})
+  const core=lava.mesh(floor)
+  const vents=[.34,.24,.39].map((s,branch)=>{
+    const point=fault(branch,s)
+    return new THREE.Vector3(point.x,curved(point)+coreHeight(point,s),point.z)
+  })
+  const activity=riftActivity(floor,vents)
+  group.userData.updateActivity=activity.update
   core.name='Recessed molten floor'
-  group.add(crust,core)
+  group.add(crust,core,activity.spatter)
   return group
 }

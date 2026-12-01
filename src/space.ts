@@ -497,6 +497,10 @@ export class SpaceView {
       const ahead = state?.playing && !this.draft ? Math.min(Math.max(0.045, DT / (DAYS_PER_SECOND * state.speed)), Math.max(0, (performance.now() - this.received) / 1000)) * DAYS_PER_SECOND * state.speed : 0
       item.surface.position.set(b.position[0] + b.velocity[0] * ahead, b.position[1] + b.velocity[1] * ahead, b.position[2] + b.velocity[2] * ahead)
       item.surface.rotation.y = (state!.day * (b.id==='pelagos' ? .045 : .014)) % (Math.PI * 2)
+      if (item.surface.userData.updateRift) {
+        const nearby=this.camera.position.distanceToSquared(item.surface.position)<(b.displayRadius*2.8)**2
+        item.surface.userData.updateRift(state!.day+ahead,nearby)
+      }
       if (item.surface.userData.cloudPhase) item.surface.userData.cloudPhase.value=(state!.day*.0018)%1
     }
     const star = state?.bodies.find(b => b.kind === 'star')

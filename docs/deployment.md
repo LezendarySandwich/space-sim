@@ -12,6 +12,7 @@ The working branch has an owner-only hosted copy. Open it while signed into the 
 6. In the three-body view, press Home and orbit nearly level with the planets. Choose Add body and hold in the upper sky. A thin height guide and elevation should appear. Drag and release to launch.
 7. Tap the lit headland on Pelagos or choose **3D view → Fly past Lantern Cape**. The near sea stacks should cross the arch as the camera moves. Drag to steer or use thrust to take over. Try the flyby with time paused and with reduced motion enabled.
 8. Choose **3D view → Approach Cinder Rift**. After the descent, the ship should be in Fly with Ember as its reference. Strafe above the fissure and look toward Pelagos. Turn far enough away for the Ember bearing to appear, then tap it to face the planet. Choose Free camera in the reference menu to release its motion.
+9. Launch a fourth body, let it run at 16× and open History. The ruler should show a few numbered days and a small amber launch marker. Press **Before Vega launched** to return to the original three bodies. Press **After Vega launched** to recover the recorded launch, or return to the preceding frame and place a different body.
 
 Append `#lantern-cape` to the deployed directory URL for a direct flight to the coast. The unadorned URL opens the running three-body sandbox with free spacecraft control. [Enter the hosted flyby](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#lantern-cape)
 

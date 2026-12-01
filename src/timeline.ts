@@ -1,7 +1,7 @@
-import { copyBody, DT, MAX_BODIES, type Body, type BodyPatch, type Collision, type TrailPoint, type Trails } from './model'
+import { copyBody, DT, MAX_BODIES, type Body, type BodyPatch, type Collision, type PlacementMark, type TrailPoint, type Trails } from './model'
 import { integrate, mergeContacts } from './physics'
 
-interface Frame { tick: number; bodies: Body[]; collisions: Collision[] }
+interface Frame { tick: number; bodies: Body[]; collisions: Collision[]; placement?: PlacementMark }
 interface ArchivedPoint extends TrailPoint { index: number }
 const trailStride = (b: Body) => Math.max(1, Math.floor(Math.max(b.trailDays, 10) / (150 * DT)))
 
@@ -25,11 +25,38 @@ export class Timeline {
 
   frame(index: number): Frame { return this.frames[index % this.capacity]! }
 
-  private capture(collisions: Collision[]): Frame {
-    return { tick: this.tick, bodies: this.bodies.map(copyBody), collisions }
+  get lastPlacement() {
+    const mark = this.frame(this.end).placement
+    // Rewinding a launch requires both the insertion and the frame immediately before it.
+    return mark && mark.index > this.start ? mark : undefined
   }
 
-  private record(collisions: Collision[]) {
+  dayMarks() {
+    const first = this.frame(this.start).tick, last = this.frame(this.end).tick
+    if (last - first < 2) return []
+    const target = (last - first) * DT / 4
+    const unit = 10 ** Math.floor(Math.log10(target))
+    const stepDays = ([1,2,5].find(scale => scale * unit >= target) ?? 10) * unit
+    const stride = Math.max(1, Math.round(stepDays / DT))
+    const marks: {index:number; day:number}[] = []
+    for (let tick = Math.ceil((first+1)/stride)*stride; tick < last; tick += stride) {
+      // Place a day on its first recorded frame, even with several edits on that day.
+      let left = this.start, right = this.end
+      while (left < right) {
+        const middle = Math.floor((left+right)/2)
+        if (this.frame(middle).tick < tick) left = middle+1
+        else right = middle
+      }
+      marks.push({index:left, day:tick*DT})
+    }
+    return marks
+  }
+
+  private capture(collisions: Collision[], placement?: PlacementMark): Frame {
+    return { tick: this.tick, bodies: this.bodies.map(copyBody), collisions, placement }
+  }
+
+  private record(collisions: Collision[], placement = this.frame(this.cursor).placement) {
     this.end = ++this.cursor
     for (const event of collisions) {
       const survivor = this.bodies.find(b => b.id === event.id)
@@ -39,7 +66,7 @@ export class Timeline {
       this.archiveFrame(this.start)
       this.start++
     }
-    this.frames[this.cursor % this.capacity] = this.capture(collisions)
+    this.frames[this.cursor % this.capacity] = this.capture(collisions, placement)
     return collisions
   }
 
@@ -94,10 +121,11 @@ export class Timeline {
     return replayed.length ? replayed.concat(collisions) : collisions
   }
 
-  add(body: Body) {
+  add(body: Body, kind: PlacementMark['kind'] = 'placement') {
     if (this.bodies.length >= MAX_BODIES || this.bodies.some(b => b.id === body.id)) return []
     this.bodies.push(copyBody(body))
-    return this.record(mergeContacts(this.bodies))
+    const mark = {index:this.cursor + 1, day:this.tick * DT, name:body.name, kind}
+    return this.record(mergeContacts(this.bodies), mark)
   }
 
   edit(id: string, patch: BodyPatch) {

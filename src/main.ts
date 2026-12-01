@@ -286,7 +286,7 @@ stage.addEventListener('pointerup', event => {
     if (finished.place) {
       serial++
       awaitingBody = finished.body.id
-      send({type:'add',body:finished.body})
+      send({type:'add',body:finished.body,kind:finished.moved ? 'launch' : 'placement'})
       if (finished.moved) audio.play('launch')
       notify(finished.body.name + (finished.moved ? ' launched' : ' placed'))
     } else if (finished.moved || mode === 'aim') {
@@ -323,7 +323,10 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b
 function setHistory(open: boolean) {
   el('history-panel').hidden = !open
   el('history-toggle').setAttribute('aria-expanded', String(open))
-  if (open && state?.playing) send({type:'play',playing:false})
+  if (open && state) {
+    showHistory(state)
+    if (state.playing) send({type:'play',playing:false})
+  }
 }
 el('history-toggle').onclick = () => setHistory(el('history-panel').hidden)
 function playPause() {
@@ -336,6 +339,66 @@ el('step').onclick = () => send({type:'step'})
 el('rewind').onclick = () => { endMode(); setHistory(true); send({type:'rewind'}) }
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) b.onclick = () => send({type:'speed',speed:Number(b.dataset.speed)})
 const scrubber = el<HTMLInputElement>('scrubber')
+const placementButton = el<HTMLButtonElement>('history-placement')
+const placementText = placementButton.querySelector('span')!
+const placementTick = el('placement-tick')
+const dayMarks = el('ruler-days')
+let rulerRange = ''
+placementButton.onclick = () => {
+  const mark = state?.lastPlacement
+  if (!mark || !state) return
+  endMode()
+  if (seekFrame) { cancelAnimationFrame(seekFrame); seekFrame = 0 }
+  pendingSeek = undefined
+  scrubActive = false
+  seekingIndex = state.cursor === mark.index - 1 ? mark.index : mark.index - 1
+  send({type:'seek',index:seekingIndex})
+}
+
+function rulerPosition(fraction: number) {
+  // The slider thumb spans ten pixels; its center stops five pixels short of each endpoint.
+  return 'calc(' + (100*fraction) + '% + ' + (5-10*fraction) + 'px)'
+}
+
+function showHistory(next: State) {
+  el('range-start').textContent = Number(next.startDay.toFixed(2)) + ' d'
+  el('range-end').textContent = Number(next.endDay.toFixed(2)) + ' d'
+  if (seekingIndex !== undefined && !next.playing && next.cursor === Math.max(next.start,Math.min(next.end,seekingIndex))) seekingIndex = undefined
+  if (!scrubActive && seekingIndex === undefined && pendingSeek === undefined) {
+    scrubber.min = String(next.start); scrubber.max = String(Math.max(next.start+1,next.end)); scrubber.value = String(next.cursor)
+  }
+  const pct = (Number(scrubber.value)-Number(scrubber.min)) / Math.max(1,Number(scrubber.max)-Number(scrubber.min))
+  scrubber.style.setProperty('--progress',Math.round(pct*100) + '%')
+  scrubber.setAttribute('aria-valuetext','Day ' + next.day.toFixed(2))
+  const length = Math.max(1,next.end-next.start)
+  const range = next.start + '/' + next.end + '/' + next.dayMarks?.map(mark=>mark.index+'@'+mark.day).join(',')
+  if (next.dayMarks && rulerRange !== range) {
+    rulerRange = range
+    const marks = document.createDocumentFragment()
+    let previous = -1
+    for (const mark of next.dayMarks) {
+      const fraction = (mark.index-next.start)/length
+      if (fraction < .075 || fraction > .925 || fraction-previous < .17) continue
+      const label = document.createElement('span')
+      label.style.left = rulerPosition(fraction)
+      label.textContent = String(mark.day)
+      marks.append(label)
+      previous = fraction
+    }
+    dayMarks.replaceChildren(marks)
+  }
+  const mark = next.lastPlacement
+  placementButton.hidden = placementTick.hidden = !mark
+  el('history-hint').hidden = Boolean(mark)
+  if (!mark) return
+  const side = next.cursor === mark.index - 1 ? 'After' : 'Before'
+  const text = side + ' ' + mark.name + (mark.kind === 'launch' ? ' launched' : ' was placed')
+  if (placementText.textContent !== text) placementText.textContent = text
+  const day = 'Day ' + Number(mark.day.toFixed(2))
+  placementButton.title = text + ' · ' + day
+  placementButton.setAttribute('aria-label', text + ', ' + day)
+  placementTick.style.left = rulerPosition((mark.index-next.start)/length)
+}
 scrubber.onpointerdown = () => { endMode(); scrubActive = true; send({type:'play',playing:false}) }
 function flushSeek() {
   seekFrame = 0
@@ -545,15 +608,7 @@ function paintState(next: State) {
   const dayLabel = next.playing ? String(Math.floor(next.day)) : String(Number(next.day.toFixed(2)))
   if (el('day-output').textContent !== dayLabel) el('day-output').textContent = dayLabel
   syncNavigation()
-  el('range-start').textContent = Math.floor(next.startDay) + ' d'
-  el('range-end').textContent = Number(next.endDay.toFixed(2)) + ' d'
-  if (seekingIndex !== undefined && !next.playing && next.cursor === Math.max(next.start,Math.min(next.end,seekingIndex))) seekingIndex = undefined
-  if (!scrubActive && seekingIndex === undefined && pendingSeek === undefined) {
-    scrubber.min = String(next.start); scrubber.max = String(Math.max(next.start+1,next.end)); scrubber.value = String(next.cursor)
-  }
-  const pct = (Number(scrubber.value)-Number(scrubber.min)) / Math.max(1,Number(scrubber.max)-Number(scrubber.min))
-  scrubber.style.setProperty('--progress',Math.round(pct*100) + '%')
-  scrubber.setAttribute('aria-valuetext','Day ' + next.day.toFixed(2))
+  if (!el('history-panel').hidden) showHistory(next)
   el('empty-scene').hidden = next.bodies.length !== 0 || mode !== 'none'
   if (next.collisions.length) {
     const hit = next.collisions.at(-1)!

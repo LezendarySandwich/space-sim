@@ -28,8 +28,9 @@ function publish(withTrails = false) {
     bodies: timeline.bodies, day: timeline.tick * DT, playing, speed,
     start: timeline.start, cursor: timeline.cursor, end: timeline.end,
     startDay: timeline.frame(timeline.start).tick * DT, endDay: timeline.frame(timeline.end).tick * DT,
-    revision, reset, collisions: pendingCollisions.splice(0),
+    revision, reset, lastPlacement: timeline.lastPlacement, collisions: pendingCollisions.splice(0),
   }
+  if (!playing) state.dayMarks = timeline.dayMarks()
   if (withTrails || now - lastTrails >= 100) {
     state.trails = timeline.trails(prelude)
     lastTrails = now
@@ -63,7 +64,7 @@ self.onmessage = (event: MessageEvent<Command>) => {
       timeline.seek(cmd.type === 'rewind' ? timeline.start : cmd.index)
       revision++
       break
-    case 'add': pendingCollisions.push(...timeline.add(cmd.body)); revision++; break
+    case 'add': pendingCollisions.push(...timeline.add(cmd.body, cmd.kind)); revision++; break
     case 'edit': pendingCollisions.push(...timeline.edit(cmd.id, cmd.patch)); revision++; break
     case 'predict': pendingPrediction = cmd; return
   }

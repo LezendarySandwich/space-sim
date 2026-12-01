@@ -205,3 +205,70 @@ test('the circular orbit remains bound over twenty orbital periods', () => {
   assert.equal(bodies.length,2)
   assert.ok(peakRelativeError < 1e-8)
 })
+
+
+test('launch marks preserve exact same-day before and after states through replay and branching', () => {
+  const timeline = new Timeline(createPreset('binary'))
+  timeline.step()
+  const before = timeline.bodies.map(copyBody)
+  const first = makePlanet(1,[3,1,0],timeline.bodies)
+  timeline.add(first,'launch')
+  const launch = {name:first.name, kind:'launch', day:DT, index:2}
+  assert.deepEqual(timeline.lastPlacement,launch)
+  const after = timeline.bodies.map(copyBody)
+  const second = makePlanet(2,[5,0,1],timeline.bodies)
+  timeline.add(second)
+  const placement = {name:second.name, kind:'placement', day:DT, index:3}
+  for (let i=0;i<40;i++) timeline.step()
+  timeline.seek(placement.index-1)
+  assert.deepEqual(timeline.lastPlacement,placement)
+  assert.deepEqual(timeline.bodies,after)
+  timeline.seek(launch.index-1)
+  assert.deepEqual(timeline.bodies,before)
+  timeline.seek(launch.index)
+  timeline.edit(first.id,{velocity:[0,.012,.004]})
+  assert.deepEqual(timeline.lastPlacement,launch)
+  timeline.seek(launch.index-1)
+  timeline.edit(before[0].id,{mass:.997})
+  assert.equal(timeline.lastPlacement,undefined)
+})
+
+test('launch marks expire when the preceding frame rolls out, including immediate mergers', () => {
+  const star = createPreset('binary')[0]
+  const timeline = new Timeline([star],5)
+  timeline.step()
+  const incoming = makePlanet(1,[...star.position],timeline.bodies)
+  const before = timeline.bodies.map(copyBody)
+  assert.equal(timeline.add(incoming,'launch').length,1)
+  const mark = timeline.lastPlacement!
+  assert.equal(mark.name,incoming.name)
+  const merged = timeline.bodies.map(copyBody)
+  timeline.seek(mark.index-1)
+  assert.deepEqual(timeline.bodies,before)
+  timeline.seek(mark.index)
+  assert.deepEqual(timeline.bodies,merged)
+  for (let i=0;i<3;i++) timeline.step()
+  assert.deepEqual(timeline.lastPlacement,mark)
+  timeline.step()
+  assert.equal(timeline.start,mark.index)
+  assert.equal(timeline.lastPlacement,undefined)
+})
+
+test('day graduations correspond to exact recorded indices through same-day edits and seeking', () => {
+  const system = new Timeline(createPreset('binary'),40)
+  for (let i=0;i<30;i++) {
+    system.step()
+    if (i===12) for (let edit=0;edit<9;edit++) system.edit(system.bodies[1].id,{mass:.00001})
+  }
+  const marks=system.dayMarks()
+  assert.deepEqual(marks.map(mark=>mark.day),[2,4,6])
+  assert.deepEqual(marks.map(mark=>mark.index),[8,25,33])
+  system.seek(0)
+  assert.deepEqual(system.dayMarks(),marks)
+  system.seek(system.end)
+  for (let i=0;i<18;i++) system.step()
+  for (const mark of system.dayMarks()) {
+    assert.equal(system.frame(mark.index).tick*DT,mark.day)
+    assert.ok(system.frame(mark.index-1).tick*DT<mark.day)
+  }
+})

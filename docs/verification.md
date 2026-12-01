@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Thirteen numerical placement, physics, history and reference-frame tests passed. All 21 browser scenarios passed on the production build and on a fresh ZIP extraction under `/space-sim/`. It includes both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Sixteen numerical placement, physics, history and reference-frame tests passed. All 23 browser scenarios passed on the production build and a fresh ZIP extraction under `/space-sim/`. They include both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
 
 ## Orbital accuracy
 
@@ -41,7 +41,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 
 ## Flying and first-use checks
 
-Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 139 CSS pixels and Helios by 34 on the production build. The extracted archive measured 97 and 24 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
+Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 95 CSS pixels and Helios by 24 on the production build. The extracted archive measured 106 and 26 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
 
 The browser counted WebGL instanced line draws. None ran during cruise. Selecting Pelagos opened its inspector and started drawing the active body’s arc. Closing the inspector cleared the arc and the draw counter stopped. Dragging the scene then turned the heading, Home restored the system center and Fly returned to free navigation. [Opening scene](media/desktop.png) · [An inspected orbit](media/flight-inspection.webp) · [Aiming a velocity](media/aiming.png)
 
@@ -53,9 +53,17 @@ In the Solar System, Inner planets put the Sun and four rocky worlds in tapping 
 
 The near-horizon mouse and touch launches started 10% down from the top of the viewport. Both displayed the elevation readout and a worker forecast, then released the new body above the orbital plane. The numerical suite also covered a tap directly over each pole of a moving attractor. [Desktop placement](media/placement.webp) · [Phone placement](media/placement-touch.webp)
 
+## Revisiting the last launch
+
+On version 10, a 390 × 844 phone had 261 CSS pixels of usable slider width for 1,070 recorded intervals. That put four adjacent states under a single pixel. The updated History panel labels a few real simulation days and shows a single amber diamond at the most recent launch or placement. The named button jumps directly to the frame before it. A second press shows the frame after it, even when the actions share a timestamp. The transport stays compact during flight. [Desktop history](media/launch-history.webp) · [Phone history](media/launch-history-touch.webp)
+
+On the production build, one press went back 316 recorded frames on desktop and 432 on the phone. The extracted ZIP measured 286 and 434 frames respectively. Both profiles compared the two sides of Vega’s launch, returned to the preceding frame and placed Aster on the same day. The original future stayed available during comparison and was replaced on the new placement. Three numerical regressions covered same-day edits and placements, immediate mergers, alternate futures, buffer eviction and the actual frame indices of the day labels.
+
 ## Cinder Rift and matched flight
 
 The desktop and phone reached the rift from the opening three-body preset. From the ridge, dark volcanic spires stood to the left of Pelagos and warm fault branches extended toward the ship. On arrival the approach released control with Ember still matched. A strafe moved the foreground ridgeline across the planet, and steering during a second approach took over before arrival. A reduced-motion phone reached the overlook directly. The WebGL observer recorded zero trajectory draws on the desktop approach. [Desktop ridge](media/rift-desktop.webp) · [Phone ridge](media/rift-touch.webp) · [Flight recording](media/rift-flight.webp)
+
+At the ridge, the camera can see molten chips rise above the rock, cool to red and disappear behind the banks. The hot floor also shows moving patches of crust. A production WebGL check observed the simulation day supplied to these materials. Pausing held the phase, 16× while paused kept it steady, one step moved it by 0.25 days, and rewind restored phase zero. The reduced-motion profile held the steady surface while the simulation stepped.
 
 On version 9 at 1280 × 800, switching from Ember’s close-up to Fly let its label drift 41 CSS pixels in a 1.65-second coast at 1×. Repeating that coast with matched flight measured zero pixels. At 16× the label again held its screen position while more than fourteen simulation days elapsed. Rewind held the framing, and strafe changed it. A pointer drag and a touch swipe each brought the off-screen bearing into view. Activating it turned the ship back toward Ember. The paused bodies, velocities and history matched before and after these maneuvers. Selecting the barycenter or a newly launched body kept the camera in Fly. Rewinding before the fourth body existed released that reference with the same heading. [Off-screen bearing](media/rendezvous-bearing.webp)
 
@@ -92,8 +100,8 @@ The hosted phone used simultaneous thrust and look, zoom, Home and mute. Both pr
 
 ## Release contents
 
-The static ZIP contains 26 files totaling 2,975,631 bytes before compression and 2,130,334 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
+The static ZIP contains 26 files totaling 2,985,181 bytes before compression and 2,133,693 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
 
-`SHA-256  c2ba51a45b6e1be340a0b2dd91c31337aaaded5ec49f7cb27d41535d743d9d16`
+`SHA-256  1a53b0663a43667a957e84fb1cfa132c9a96f731ef85c686fbed6b0e53d4a298`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)
