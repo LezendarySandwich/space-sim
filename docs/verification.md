@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Sixteen numerical placement, physics, history and reference-frame tests passed. All 23 browser scenarios passed on the production build and a fresh ZIP extraction under `/space-sim/`. They include both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Sixteen numerical placement, physics, history and reference-frame tests passed. All 24 browser scenarios passed on the production build. The ZIP suite serves a fresh extraction under `/space-sim/`. They include both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
 
 ## Orbital accuracy
 
@@ -41,7 +41,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 
 ## Flying and first-use checks
 
-Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 95 CSS pixels and Helios by 24 on the production build. The extracted archive measured 106 and 26 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
+Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 138 CSS pixels and Helios by 34 on the production build. The extracted archive measured 58 and 14 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
 
 The browser counted WebGL instanced line draws. None ran during cruise. Selecting Pelagos opened its inspector and started drawing the active body’s arc. Closing the inspector cleared the arc and the draw counter stopped. Dragging the scene then turned the heading, Home restored the system center and Fly returned to free navigation. [Opening scene](media/desktop.png) · [An inspected orbit](media/flight-inspection.webp) · [Aiming a velocity](media/aiming.png)
 
@@ -53,11 +53,17 @@ In the Solar System, Inner planets put the Sun and four rocky worlds in tapping 
 
 The near-horizon mouse and touch launches started 10% down from the top of the viewport. Both displayed the elevation readout and a worker forecast, then released the new body above the orbital plane. The numerical suite also covered a tap directly over each pole of a moving attractor. [Desktop placement](media/placement.webp) · [Phone placement](media/placement-touch.webp)
 
+## Catching moving planet labels on touch
+
+A 390 × 844 Chromium walkthrough tapped the first displayed position of Earth’s label as the camera moved from Whole system to Inner planets. On version 10, none of six taps opened Earth. The visible label measured 22.4 CSS pixels tall. An input trace showed a real touch reaching the canvas after Earth’s label had moved. The touch adjustment opened Earth on all six repeated trials. It keeps the displayed label compact and gives a tap a 44-pixel-high target at recently drawn positions. The same interaction passed inside the browser suite with every physics value and the history cursor unchanged. [Phone with Earth selected](media/touch-target-earth.webp)
+
+A second browser engine, WebKit 27.2 on Linux, opened the direct rift link with the three-body system running. The blue planet was visible beyond the volcanic ridge. Desktop and emulated phone profiles matched Ember, paused, went Home, added a fourth body and compared either side of that addition using History. Both muted sound, reloaded and retained their preference. These runs use browser emulation. Physical-device and independent first-time-player observation remain open. [WebKit ridge view](media/rift-webkit.webp)
+
 ## Revisiting the last launch
 
 On version 10, a 390 × 844 phone had 261 CSS pixels of usable slider width for 1,070 recorded intervals. That put four adjacent states under a single pixel. The updated History panel labels a few real simulation days and shows a single amber diamond at the most recent launch or placement. The named button jumps directly to the frame before it. A second press shows the frame after it, even when the actions share a timestamp. The transport stays compact during flight. [Desktop history](media/launch-history.webp) · [Phone history](media/launch-history-touch.webp)
 
-On the production build, one press went back 316 recorded frames on desktop and 432 on the phone. The extracted ZIP measured 286 and 434 frames respectively. Both profiles compared the two sides of Vega’s launch, returned to the preceding frame and placed Aster on the same day. The original future stayed available during comparison and was replaced on the new placement. Three numerical regressions covered same-day edits and placements, immediate mergers, alternate futures, buffer eviction and the actual frame indices of the day labels.
+On version 11, one press went back 316 recorded frames on desktop and 432 on the phone. Its extracted ZIP measured 286 and 434 frames respectively. Both profiles compared the two sides of Vega’s launch, returned to the preceding frame and placed Aster on the same day. The original future stayed available during comparison and was replaced on the new placement. Three numerical regressions covered same-day edits and placements, immediate mergers, alternate futures, buffer eviction and the actual frame indices of the day labels.
 
 ## Cinder Rift and matched flight
 
@@ -82,6 +88,10 @@ The following are median intervals between animation frames in Chromium with the
 
 The version 10 opening with Cinder Rift measured 100 ms holding and 117 ms turning on desktop, and 117 ms holding and 150 ms turning on the phone profile. The same 43-frame protocol and software renderer were used.
 
+## Hosted verification from version 11
+
+Owner-only version 11 served product commit `75cac30`. All 26 hosted files matched the ZIP across 2,985,181 bytes. Fresh sessions reached Cinder Rift, checked the material’s paused and single-step phases, used the off-screen bearing and returned Home. In the phone’s History panel, 100, 200 and 300 marked the ruler. One tap went back 1,064 recorded states to the frame before Vega’s launch on day 93.25. The next tap restored Vega. Rewinding once more and placing Aster created a different future. Desktop completed the same sequence across 419 recorded states. In software-rendered Chromium, the opening’s median frame intervals were 100 ms holding and 117 ms turning on desktop, and 117 ms holding and 150 ms turning on the phone profile.
+
 ## Hosted verification from version 10
 
 Private version 10 serves product commit `2451cca`. The canonical entry point and all 26 deployed files matched the release ZIP across 2,975,631 bytes. The Site lists one owner, zero groups and zero external visitors. Direct desktop and 390 × 844 touch sessions approached Cinder Rift, saw Pelagos from the ridge and returned to manual flight matched to Ember. Both turned away, activated the edge bearing, released the reference and returned Home. Two fresh profiles launched a fourth planet from the ship and rewound to the original three. [Fly to Cinder Rift](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#cinder-rift) · [Hosted desktop](media/rift-live-desktop.webp) · [Hosted phone](media/rift-live-touch.webp)
@@ -100,8 +110,8 @@ The hosted phone used simultaneous thrust and look, zoom, Home and mute. Both pr
 
 ## Release contents
 
-The static ZIP contains 26 files totaling 2,985,181 bytes before compression and 2,133,693 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
+The static ZIP contains 26 files totaling 2,986,097 bytes before compression and 2,134,050 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
 
-`SHA-256  1a53b0663a43667a957e84fb1cfa132c9a96f731ef85c686fbed6b0e53d4a298`
+`SHA-256  323d7a8b075a1b8ba4b3f88158fec0e7d01a5386bab487fbc827174430503c17`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

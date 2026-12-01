@@ -28,7 +28,7 @@ let scrubActive = false
 let pendingSeek: number | undefined
 let seekingIndex: number | undefined
 let seekFrame = 0
-let tap: { id: number; x: number; y: number } | undefined
+let tap: { id: number; x: number; y: number; label: string } | undefined
 interface Drag {
   id: number; x: number; y: number; body: Body; place: boolean; moved: boolean
   start: Vec; original: Vec; hiddenVelocity: Vec; handle: boolean; scale: number; referenceHeight?: number
@@ -249,7 +249,11 @@ stage.addEventListener('pointerdown', event => {
   if (!event.isPrimary) { tap = undefined; return }
   if (event.button !== 0) return
   if (!state || drag) return
-  if (mode === 'none' && !handle) { tap = {id:event.pointerId,x:event.clientX,y:event.clientY}; return }
+  if (mode === 'none' && !handle) {
+    const label=event.pointerType==='touch' ? view.touchLabelAt(event.clientX,event.clientY) : ''
+    tap = {id:event.pointerId,x:event.clientX,y:event.clientY,label}
+    return
+  }
   const place = mode === 'add'
   const existing = state.bodies.find(b => b.id === selected)
   if (!place && !existing) return
@@ -298,8 +302,8 @@ stage.addEventListener('pointerup', event => {
   if (tap && tap.id === event.pointerId && event.target === view.canvas) {
     const landmark=view.landmarkAt(event.clientX,event.clientY)
     if (landmark) { tap=undefined; visit(landmark); return }
-    const id = view.pick(event.clientX,event.clientY)
-    if (id) selectBody(id)
+    const id = view.pick(event.clientX,event.clientY) || tap.label
+    if (id && state?.bodies.some(body=>body.id===id)) selectBody(id)
     else if (selected) selectBody('',false)
   }
   tap = undefined

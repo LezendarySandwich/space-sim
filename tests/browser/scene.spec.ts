@@ -851,6 +851,34 @@ test.describe('touch controls', () => {
     await page.getByRole('button',{name:'Fit system to view'}).tap()
     await expect(stick).toBeHidden(); expect(errors).toEqual([])
   })
+  test('a touch tap can catch Earth during the move into the inner Solar System', async ({page},info) => {
+    const errors=await openSandbox(page)
+    await page.locator('#open-system').tap()
+    await page.getByRole('button',{name:'Solar System',exact:true}).tap()
+    await expect(page.locator('.body-row')).toHaveCount(9)
+    await page.getByRole('button',{name:'Pause simulation'}).tap()
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    const original=await current(page)
+    await page.locator('#frame-all').tap()
+    await page.waitForTimeout(850)
+    await page.getByRole('button',{name:'Inner planets',exact:true}).tap()
+    const target=await page.evaluate(async()=>{
+      const label=document.querySelector<HTMLElement>('.body-label[data-body="earth"]')!
+      const end=performance.now()+4000
+      while (performance.now()<end) {
+        await new Promise(done=>requestAnimationFrame(done))
+        const r=label.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2
+        if (r.width && document.elementFromPoint(x,y)?.closest('.body-label')===label) return {x,y}
+      }
+      throw new Error('Earth did not enter the view')
+    })
+    await page.waitForTimeout(120)
+    await page.touchscreen.tap(target.x,target.y)
+    await expect(page.locator('#inspector-name')).toHaveText('Earth')
+    await saveView(page,info,'touch-target-earth')
+    expect(await current(page)).toEqual(original)
+    expect(errors).toEqual([])
+  })
   test('the Solar System region buttons and planet labels are reachable by touch', async ({page},info) => {
     const errors = await openSandbox(page)
     await page.locator('#open-system').tap()

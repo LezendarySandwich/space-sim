@@ -12,6 +12,7 @@ import { LANDMARKS, landmarkOf, type Landmark } from './landmarkFrames'
 interface VisibleBody {
   surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
   landmark?: THREE.Object3D
+  touchLabels?: Float64Array
   x: number; y: number; depth: number; inFront: boolean; labelSide: number
 }
 
@@ -23,6 +24,7 @@ export class SpaceView {
   readonly navigation: CameraNavigation
   readonly world = new THREE.Scene()
   readonly velocityHandle: HTMLButtonElement
+  private readonly touchScreen = navigator.maxTouchPoints > 0
   private labels: HTMLElement
   private readonly stars = createStars()
   private readonly grid = createGrid()
@@ -109,6 +111,7 @@ export class SpaceView {
   }
 
   private resize() {
+    for (const item of this.visuals.values()) item.touchLabels?.fill(0)
     const old = this.camera.aspect
     this.width = Math.max(1, this.stage.clientWidth)
     this.height = Math.max(1, this.stage.clientHeight)
@@ -210,6 +213,9 @@ export class SpaceView {
 
   update(state: State) {
     const resetting=state.reset !== this.state?.reset
+    if (resetting || (this.state && state.cursor<this.state.cursor)) {
+      for (const item of this.visuals.values()) item.touchLabels?.fill(0)
+    }
     if (resetting) this.trails = {}
     this.state = state
     this.received = performance.now()
@@ -312,6 +318,28 @@ export class SpaceView {
     return hit && Number.isFinite(hit.lengthSq()) ? hit.toArray() as Vec : null
   }
 
+  touchLabelAt(clientX:number, clientY:number) {
+    if (!this.showLabels) return ''
+    const bounds=this.stage.getBoundingClientRect(), x=clientX-bounds.x, y=clientY-bounds.y
+    const now=performance.now()
+    let nearest='', best=Infinity
+    for (const [id,item] of this.visuals) {
+      const hits=item.touchLabels
+      if (!hits) continue
+      const halfWidth=(27+(item.label.textContent?.length ?? 0)*7.2)/2
+      for (let i=0;i<hits.length;i+=3) {
+        const age=now-hits[i]
+        if (!hits[i] || age>460) continue
+        const dx=Math.abs(x-hits[i+1]), dy=Math.abs(y-hits[i+2])
+        if (dx>halfWidth+3 || dy>22) continue
+        // Prefer the center of a label the player actually saw. Do not fill the swept path.
+        const score=dx/halfWidth+dy/13+age/460
+        if (score<best) { nearest=id; best=score }
+      }
+    }
+    return nearest
+  }
+
   pick(clientX: number, clientY: number): string {
     const bounds = this.stage.getBoundingClientRect()
     let best = '', nearest = Infinity, bestMiss = Infinity
@@ -406,6 +434,8 @@ export class SpaceView {
 
   private layoutLabels(bodies: Body[]) {
     const boxes: {x: number; y: number; width: number}[] = []
+    const painted = performance.now()
+    const slot = Math.floor(painted / 55) % 9 * 3
     const chosen = bodies.find(b => b.id === this.selected)
     const ordered = chosen ? [chosen, ...bodies.filter(b => b !== chosen)] : bodies
     let coast:VisibleBody|undefined, nearest=2.5
@@ -448,6 +478,10 @@ export class SpaceView {
           if (coversPlanet || (coast && item !== coast && this.terrainOccludes(x+width*.5,y+height*.5,coast,distance))) continue
           item.labelSide = side
           item.label.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'
+          if (this.touchScreen) {
+            const hits = item.touchLabels ??= new Float64Array(27)
+            hits[slot]=painted; hits[slot+1]=x+width/2; hits[slot+2]=y+height/2
+          }
           boxes.push({x, y, width})
           visible = true
           break
