@@ -55,6 +55,7 @@ h1,h2,h3,p { margin: 0; }
   min-height: 81px; padding: 6px 9px 9px; background: #111c26; border: 1px solid #2b3743;
   border-radius: 7px; color: #b2c1cb; font-weight: 525; font-size: 13px; line-height: 1.24; text-align: left;
 }
+.preset-card > span:last-child { white-space: nowrap; }
 .preset-art { height: 42px; width: 100%; color: #899eaf; }
 .preset-card[aria-pressed="true"] { background: linear-gradient(130deg,#192e2d,#14272a); border-color: #69ac98; color: #c3f5df; }
 .preset-card[aria-pressed="true"] .preset-art { color: #91e8c4; }
@@ -130,7 +131,7 @@ kbd { padding: 1px 5px; border: 1px solid #394b53; border-radius: 4px; color: #a
 .mode-banner { display: flex; align-items: center; gap: 8px; }
 .mode-banner button { padding: 5px; }
 .stage.placing #space-canvas { cursor: crosshair; }
-.stage.placing .body-label, .stage.placing .velocity-handle { pointer-events:none; }
+.stage.placing .body-label, .stage.adding .velocity-handle { pointer-events:none; }
 .toast { bottom: 65px; z-index: 9; pointer-events: none; padding: 9px 13px; opacity: 0; transition: opacity .15s; }
 .toast.show { opacity: 1; }
 .empty-scene { left: 50%; top: 47%; transform: translate(-50%,-50%); width: 240px; text-align: center; }
@@ -234,7 +235,7 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .desktop-hint { display:none; }
   .touch-hint { display:inline; }
   .guide-hint { bottom:14px; left:13px; padding:7px 9px; font-size:12px; }
-  .mobile-add { display:flex; right:13px; bottom:14px; width:42px; height:42px; color:#12362c; background:var(--mint); border-color:#b0f2d4; border-radius:11px; }
+  .mobile-add { display:flex; right:13px; bottom:14px; padding:0 12px; min-height:42px; font-size:14px; font-weight:600; color:#12362c; background:var(--mint); border-color:#b0f2d4; border-radius:11px; }
   .compass { bottom:61px; right:11px; width:44px; height:42px; }
   .inspector { top:auto; bottom:63px; right:10px; max-height:calc(100% - 141px); width:258px; }
   .mode-banner,.toast { bottom:68px; font-size:13px; width:max-content; }
@@ -246,7 +247,7 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .transport-button span,.speed-label { display:none; }
   .play-button { min-width:71px; gap:4px; padding:0 8px; }
   .speed-options { gap:0; }
-  .speed-options button { padding:0 5px; min-width:35px; min-height:32px; }
+  .speed-options button { padding:0 5px; min-width:37px; min-height:36px; }
 }
 @media(max-width:480px) {
   .header-button > span,.header-button > svg:last-child:not(:first-child) { display:none; }

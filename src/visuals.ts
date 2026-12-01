@@ -11,12 +11,12 @@ export function createStars() {
     return seed / 4294967296
   }
   const positions = [], colors = [], sizes = []
-  for (let i = 0; i < 11500; i++) {
+  for (let i = 0; i < 14500; i++) {
     const y = 2 * random() - 1, theta = 2 * Math.PI * random(), radius = Math.sqrt(1 - y * y) * 380
     positions.push(radius * Math.cos(theta), y * 380, radius * Math.sin(theta))
-    const tint = random(), brightness = 0.25 + 0.73 * random() ** 1.7
+    const tint = random(), brightness = 0.38 + 0.61 * random() ** 1.7
     colors.push(brightness * (0.68 + 0.29 * tint), brightness * (0.83 + tint * 0.12), brightness * (1 - 0.13 * tint))
-    sizes.push(0.6 + 1.8 * random() ** 3 + (random() > 0.988 ? 1.7 : 0))
+    sizes.push(0.8 + 1.65 * random() ** 3 + (random() > 0.988 ? 1.7 : 0))
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -45,7 +45,7 @@ export function createGrid() {
     fragmentShader: `varying vec2 ground; uniform float spacing;
       void main(){ vec2 p=ground/spacing; vec2 line=abs(fract(p-0.5)-0.5)/max(fwidth(p),vec2(0.001));
         float distanceFade=1.-smoothstep(2.,12.,length(p));
-        float alpha=(1.-smoothstep(0.,1.,min(line.x,line.y)))*distanceFade*.19;
+        float alpha=(1.-smoothstep(0.,1.,min(line.x,line.y)))*distanceFade*.105;
         gl_FragColor=vec4(.28,.43,.49,alpha); }`,
   })
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), material)
@@ -57,12 +57,13 @@ export function createGrid() {
 
 export class OrbitPath {
   readonly line: Line2
+  hasPoints = false
   private color = new THREE.Color()
   constructor(width = 1.9, dashed = false) {
     const material = new LineMaterial({
-      linewidth: width, vertexColors: true, transparent: true, opacity: dashed ? 0.92 : 0.88,
+      linewidth: width, vertexColors: true, transparent: dashed, opacity: dashed ? 0.92 : 1, alphaToCoverage: true,
       depthWrite: false, dashed, dashScale: 1, dashSize: 0.035, gapSize: 0.035,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     })
     this.line = new Line2(new LineGeometry(), material)
     this.line.frustumCulled = false
@@ -70,7 +71,8 @@ export class OrbitPath {
     this.line.renderOrder = dashed ? 0 : -1
   }
   set(points: Vec[], color: string, fade: number[]) {
-    this.line.visible = points.length > 1
+    this.hasPoints = points.length > 1
+    this.line.visible = this.hasPoints
     if (!this.line.visible) return
     const geometry = new LineGeometry()
     geometry.setPositions(points.flat())
@@ -83,7 +85,7 @@ export class OrbitPath {
   }
   updateTrail(body: Body, points: TrailPoint[]) {
     const coords = points.map(p => p.position)
-    this.set(coords, body.color, points.map((_, i) => 0.065 + 0.8 * (i / Math.max(1, points.length - 1)) ** 1.16))
+    this.set(coords, body.color, points.map((_, i) => 0.025 + 0.95 * (i / Math.max(1, points.length - 1)) ** 1.16))
   }
   dispose() {
     this.line.removeFromParent()

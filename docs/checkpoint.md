@@ -1,5 +1,7 @@
 # Playable checkpoint
 
-The running three-body scene, four presets, live additions, direct velocity aiming, precise edits, timeline, collisions, and original audio are implemented. The unit suite checks a known circular orbit, conservation through a merge, history branching, and trajectory prediction.
+The first playable milestone is `f6914d4` on `feat/orbital-sandbox`. The sandbox starts running, supports live placement and precise edits, and lets players replay or replace a recorded future.
 
-Next, exercise the complete loop in the production UI on desktop and touch, inspect the interactive layout, and record the release build and deployment procedure.
+The production build passed seven numerical and history tests and four Chromium browser scenarios. The desktop loop aimed a velocity, introduced a fourth body, changed speed, rewound, and branched. A 390 × 844 touch profile also completed placement, aiming, rewind, a camera drag, and persisted mute and volume. At 16× the desktop pause command took 28 ms to acknowledge in this run.
+
+Next, check touch scrubbing and pinch zoom, finish the release archive, and record deployment steps and verification evidence.

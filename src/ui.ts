@@ -76,11 +76,11 @@ export function buildUI() {
         <div class="stage-heading"><div id="run-state" class="state-chip"><i></i><span>RUNNING</span></div><h1 id="system-title">Three-body system</h1></div>
         <div class="view-tools"><button class="small dark-button mobile-system" id="open-system" aria-expanded="false" aria-controls="system-panel">${icon('panel',15)}System</button><div class="popover-host"><button id="view-toggle" class="small dark-button" aria-expanded="false">${icon('cube',15)}<span id="view-name">3D view</span>${icon('down',12)}</button><div class="popover view-options" id="view-panel" hidden><button data-view="perspective">3D perspective</button><button data-view="top">Top-down</button></div></div></div>
         <div class="zoom-tools">${iconButton('zoom-in','plus','Zoom in')}${iconButton('zoom-out','minus','Zoom out')}<span></span>${iconButton('fit','fit','Fit system to view')}</div>
-        <div class="guide-hint" id="scene-hint">${icon('mouse',15)}<span class="desktop-hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint">Drag to orbit <b>·</b> Pinch to zoom</span></div>
+        <div class="guide-hint" id="scene-hint">${icon('mouse',15)}<span class="desktop-hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint">Tap a body to edit</span></div>
         <div class="compass" aria-hidden="true"><svg viewBox="0 0 66 60"><g id="axis-x"><path/><text>X</text></g><g id="axis-y"><path/><text>Y</text></g><g id="axis-z"><path/><text>Z</text></g><circle cx="32" cy="32" r="2.1" fill="#c3d0d9"/></svg></div>
-        <button class="mobile-add" id="mobile-add" aria-label="Add body" title="Add body">${icon('plus',20)}</button>
+        <button class="mobile-add" id="mobile-add" aria-label="Add body" title="Add body">${icon('plus',18)}<span>Add body</span></button>
         <div class="mode-banner" id="mode-banner" hidden><span id="mode-help"></span><button id="cancel-mode" aria-label="Cancel placement" title="Cancel">${icon('close',15)}</button></div>
-        <div class="empty-scene" id="empty-scene" hidden>${icon('orbit',38)}<h2>Create a system</h2><p>Place your first body in space.</p><button class="primary" id="first-body">${icon('plus',16)}Add body</button></div>
+        <div class="empty-scene" id="empty-scene" hidden>${icon('orbit',38)}<h2>Create a system</h2><p>Place a star, then give it planets.</p><button class="primary" id="first-body">${icon('plus',16)}Add body</button></div>
         <div class="popover inspector" id="inspector" aria-label="Body inspector" hidden></div>
         <div class="toast" role="status" id="toast"></div>
       </section>

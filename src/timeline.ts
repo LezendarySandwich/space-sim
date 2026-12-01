@@ -28,6 +28,10 @@ export class Timeline {
 
   private record(collisions: Collision[]) {
     this.end = ++this.cursor
+    for (const event of collisions) {
+      const survivor = this.bodies.find(b => b.id === event.id)
+      if (survivor) survivor.trailStart = this.cursor
+    }
     this.start = Math.max(this.start, this.end - this.capacity + 1)
     this.frames[this.cursor % this.capacity] = this.capture(collisions)
     return collisions
@@ -41,13 +45,17 @@ export class Timeline {
   }
 
   step(): Collision[] {
-    if (this.cursor < this.end) {
+    const previousTick = this.tick
+    const replayed: Collision[] = []
+    while (this.cursor < this.end && this.tick === previousTick) {
       this.seek(this.cursor + 1)
-      return this.frame(this.cursor).collisions
+      replayed.push(...this.frame(this.cursor).collisions)
     }
+    if (this.tick !== previousTick) return replayed
     const collisions = integrate(this.bodies)
     this.tick++
-    return this.record(collisions)
+    this.record(collisions)
+    return replayed.length ? replayed.concat(collisions) : collisions
   }
 
   add(body: Body) {
@@ -63,7 +71,10 @@ export class Timeline {
     for (const field of ['position', 'velocity'] as const) {
       for (let k = 0; k < 3; k++) {
         const v = patch[field]?.[k]
-        if (typeof v === 'number' && Number.isFinite(v)) body[field][k] = v
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          if (field === 'position' && body[field][k] !== v) body.trailStart = this.cursor + 1
+          body[field][k] = v
+        }
       }
     }
     return this.record(mergeContacts(this.bodies))
@@ -75,10 +86,10 @@ export class Timeline {
     for (const b of this.bodies) {
       const span = Math.min(Math.max(b.trailDays, 10), this.capacity * DT)
       const oldest = day - span
-      const points = result[b.id] = (this.start === 0 ? prelude[b.id] ?? [] : []).filter(p => p.day >= oldest)
+      const points = result[b.id] = (this.start === 0 && b.trailStart === undefined ? prelude[b.id] ?? [] : []).filter(p => p.day >= oldest)
       const stride = Math.max(1, Math.floor(span / (150 * DT)))
       // Align sampling to stable indices so a moving trail never shimmers.
-      const begin = Math.max(this.start, this.cursor - Math.ceil(span / DT) - 8)
+      const begin = Math.max(this.start, b.trailStart ?? 0, this.cursor - Math.ceil(span / DT) - 8)
       for (let i = Math.ceil(begin / stride) * stride; i < this.cursor; i += stride) {
         const frame = this.frame(i)
         const sample = frame.bodies.find(other => other.id === b.id)

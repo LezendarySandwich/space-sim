@@ -11,6 +11,7 @@ export interface Body {
   radius: number
   displayRadius: number
   trailDays: number
+  trailStart?: number
   position: Vec
   velocity: Vec
   ringed?: boolean

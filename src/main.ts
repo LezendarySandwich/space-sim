@@ -13,6 +13,7 @@ const send = (cmd: Command) => worker.postMessage(cmd)
 const stage = el('stage')
 let state: State | undefined
 let selected = ''
+let awaitingBody = ''
 let preset: PresetId = 'three'
 let serial = 0
 let mode: 'none' | 'add' | 'aim' = 'none'
@@ -23,6 +24,7 @@ let sequence = 0
 let predictionSent = 0
 let scrubActive = false
 let pendingSeek: number | undefined
+let seekingIndex: number | undefined
 let seekFrame = 0
 let tap: { id: number; x: number; y: number } | undefined
 interface Drag { id: number; x: number; y: number; body: Body; place: boolean; moved: boolean; start: Vec; original: Vec; handle: boolean; scale: number }
@@ -160,7 +162,7 @@ function endMode() {
   if (drag && !drag.place) send({type:'hold',held:false})
   if (drag && stage.hasPointerCapture(drag.id)) stage.releasePointerCapture(drag.id)
   drag = undefined; tap = undefined; mode = 'none'; sequence++
-  view.aim(); view.controls.enabled = true; stage.classList.remove('placing')
+  view.aim(); view.controls.enabled = true; stage.classList.remove('placing','adding')
   el('mode-banner').hidden = true
   el('empty-scene').hidden = state?.bodies.length !== 0
 }
@@ -172,9 +174,10 @@ function beginMode(next: 'add' | 'aim') {
   el('inspector').hidden = true; inspectId = ''
   if (next === 'add') { selectBody('', false); view.setFollow('') }
   el('empty-scene').hidden = true
-  el('mode-help').textContent = next === 'add' ? 'Press to place · Drag to aim · Release to launch' : 'Drag the velocity handle or aim anywhere in space'
+  el('mode-help').textContent = next === 'add' ? (state.bodies.length ? 'Press to place · Drag to aim · Release to launch' : 'Place your star · Drag to set its velocity') : 'Drag the velocity handle or aim anywhere in space'
   el('mode-banner').hidden = false
   stage.classList.add('placing')
+  stage.classList.toggle('adding', next === 'add')
   view.controls.enabled = false
 }
 for (const id of ['add-body','mobile-add','first-body']) el(id).onclick = () => beginMode('add')
@@ -212,7 +215,7 @@ stage.addEventListener('pointerdown', event => {
   const hit = view.planePoint(event.clientX,event.clientY,place ? 0 : existing?.position[1] ?? 0)
   if (!hit || (!place && !existing)) return
   event.preventDefault(); event.stopPropagation()
-  const body = place ? makePlanet(++serial,hit,state.bodies) : copyBody(existing!)
+  const body = place ? makePlanet(serial + 1,hit,state.bodies) : copyBody(existing!)
   drag = {id:event.pointerId,x:event.clientX,y:event.clientY,body,place,moved:false,start:hit,original:[...body.velocity],handle,scale:view.velocityScale}
   if (!place) send({type:'hold',held:true})
   view.controls.enabled = false
@@ -232,8 +235,9 @@ stage.addEventListener('pointerup', event => {
     const finished = drag
     if (finished.moved) applyPointer(event.clientX,event.clientY)
     if (finished.place) {
+      serial++
+      awaitingBody = finished.body.id
       send({type:'add',body:finished.body})
-      selectBody(finished.body.id,false)
       if (finished.moved) audio.play('launch')
       notify(finished.body.name + (finished.moved ? ' launched' : ' placed'))
     } else if (finished.moved || mode === 'aim') {
@@ -254,7 +258,7 @@ stage.addEventListener('lostpointercapture', event => { if (drag?.id === event.p
 view.velocityHandle.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openInspector(); el<HTMLInputElement>('body-mass')?.focus() } })
 
 function loadPreset(id: PresetId) {
-  endMode(); preset = id; serial = 0
+  endMode(); preset = id; serial = 0; awaitingBody = ''; seekingIndex = pendingSeek = undefined
   el('system-title').textContent = PRESETS[id].title
   selectBody('',false); view.fit(PRESETS[id].extent)
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-pressed',String(b.dataset.preset === id))
@@ -274,7 +278,7 @@ function flushSeek() {
   send({type:'seek',index:pendingSeek}); pendingSeek = undefined
 }
 scrubber.oninput = () => {
-  pendingSeek = Number(scrubber.value)
+  seekingIndex = pendingSeek = Number(scrubber.value)
   if (!seekFrame) seekFrame = requestAnimationFrame(flushSeek)
 }
 function finishScrub() { scrubActive = false; if (seekFrame) { cancelAnimationFrame(seekFrame); flushSeek() } }
@@ -340,6 +344,13 @@ let lastInspectorRefresh = 0
 function paintState(next: State) {
   state = next
   view.update(next)
+  if (awaitingBody && next.bodies.some(b => b.id === awaitingBody)) {
+    selectBody(awaitingBody,false)
+    awaitingBody = ''
+  } else if (awaitingBody && next.collisions.length) {
+    selectBody(next.collisions.at(-1)!.id,false)
+    awaitingBody = ''
+  }
   if (selected && !next.bodies.some(b => b.id === selected)) selectBody('',false)
   updateBodyList()
   if (lastPlay !== next.playing) {
@@ -357,7 +368,8 @@ function paintState(next: State) {
   el('day-output').textContent = next.day.toFixed(2)
   el('range-start').textContent = Math.floor(next.startDay) + ' d'
   el('range-end').textContent = Number(next.endDay.toFixed(2)) + ' d'
-  if (!scrubActive && pendingSeek === undefined) {
+  if (seekingIndex !== undefined && !next.playing && next.cursor === Math.max(next.start,Math.min(next.end,seekingIndex))) seekingIndex = undefined
+  if (!scrubActive && seekingIndex === undefined && pendingSeek === undefined) {
     scrubber.min = String(next.start); scrubber.max = String(Math.max(next.start+1,next.end)); scrubber.value = String(next.cursor)
   }
   const pct = (Number(scrubber.value)-Number(scrubber.min)) / Math.max(1,Number(scrubber.max)-Number(scrubber.min))

@@ -1,5 +1,5 @@
 import { DAYS_PER_SECOND, DT, SPEEDS, type Collision, type Command, type State, type WorkerMessage } from './model'
-import { predict } from './physics'
+import { prediction } from './physics'
 import { createPreset } from './presets'
 import { Timeline, warmTrails } from './timeline'
 
@@ -17,6 +17,7 @@ let revision = 0
 let reset = 0
 let pendingCollisions: Collision[] = []
 let pendingPrediction: Extract<Command, { type: 'predict' }> | undefined
+let activePrediction: { sequence: number; work: ReturnType<typeof prediction> } | undefined
 const send = (message: WorkerMessage) => self.postMessage(message)
 
 function publish(withTrails = false) {
@@ -43,7 +44,7 @@ self.onmessage = (event: MessageEvent<Command>) => {
     case 'preset': {
       timeline = new Timeline(createPreset(cmd.preset))
       prelude = warmTrails(timeline.bodies)
-      pendingPrediction = undefined
+      pendingPrediction = activePrediction = undefined
       pendingCollisions = []
       reset++; revision++
       speed = 1; playing = cmd.preset !== 'blank'; held = false
@@ -83,9 +84,21 @@ setInterval(() => {
     }
     if ((moved && now - lastEmit >= 28) || pendingCollisions.length) publish()
   }
-  if (pendingPrediction) {
+  if (pendingPrediction && activePrediction?.sequence !== pendingPrediction.sequence) activePrediction = undefined
+  if (pendingPrediction && !activePrediction) {
     const { body, sequence } = pendingPrediction
     pendingPrediction = undefined
-    send({ type: 'preview', sequence, path: predict(timeline.bodies, body) })
+    activePrediction = { sequence, work: prediction(timeline.bodies, body) }
+  }
+  if (activePrediction) {
+    const deadline = performance.now() + 2
+    do {
+      const result = activePrediction.work.next()
+      if (result.done) {
+        send({ type: 'preview', sequence: activePrediction.sequence, path: result.value })
+        activePrediction = undefined
+        break
+      }
+    } while (performance.now() < deadline)
   }
 }, 8)

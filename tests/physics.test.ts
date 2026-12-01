@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPreset } from '../src/presets'
 import { copyBody, DT, G } from '../src/model'
-import { integrate, mergeContacts, predict } from '../src/physics'
+import { integrate, mergeContacts, prediction } from '../src/physics'
 import { Timeline } from '../src/timeline'
 
 test('a circular two-body orbit returns after its analytical period', () => {
@@ -51,10 +51,45 @@ test('rewind replays identical states and edits replace only the future', () => 
 
 test('a prediction leaves live state intact and predicts the actual integrator', () => {
   const bodies = createPreset('three'), before = bodies.map(copyBody)
-  const path = predict(bodies, bodies[1])
+  const work = prediction(bodies, bodies[1])
+  let result = work.next()
+  while (!result.done) result = work.next()
+  const path = result.value
   assert.deepEqual(bodies, before)
   assert.ok(path.length > 10)
   const steps = Math.max(40, Math.min(600, Math.round(bodies[1].trailDays * 0.15 / DT)))
   for (let i = 0; i < steps; i++) integrate(bodies)
   assert.deepEqual(path.at(-1), bodies[1].position)
+})
+
+test('swept contacts catch an entire crossing within one step', () => {
+  const bodies = createPreset('binary')
+  bodies[0].position = [0,0,0]; bodies[0].velocity = [0,0,0]
+  bodies[1].position = [-1,0,0]; bodies[1].velocity = [8,0,0]
+  const miss = bodies.map(copyBody)
+  miss[1].position[1] = 0.5
+  assert.equal(integrate(bodies).length,1)
+  assert.equal(bodies.length,1)
+  assert.equal(integrate(miss).length,0)
+})
+
+test('single-step replays same-day edits and advances one physics tick', () => {
+  const t = new Timeline(createPreset('binary'))
+  t.edit('terra',{velocity:[0.012,null,null]})
+  t.edit('terra',{mass:0.00001})
+  t.step()
+  const expected = t.bodies.map(copyBody)
+  t.seek(0)
+  t.step()
+  assert.equal(t.tick,1)
+  assert.deepEqual(t.bodies,expected)
+})
+
+test('teleporting starts a fresh trail and rewinding restores the old one', () => {
+  const t = new Timeline(createPreset('binary'))
+  const seeds = {terra:[{day:-1,position:[0,0,1] as [number,number,number]}]}
+  t.edit('terra',{position:[3,null,null]})
+  assert.equal(t.trails(seeds).terra.length,1)
+  t.seek(0)
+  assert.equal(t.trails(seeds).terra.length,2)
 })

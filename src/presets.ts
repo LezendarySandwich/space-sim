@@ -37,11 +37,22 @@ function centerOnBarycenter(bodies: Body[]) {
 export function createPreset(id: PresetId): Body[] {
   if (id === 'blank') return []
   if (id === 'binary') return centerOnBarycenter([star('Sol'), planet('terra', 'Terra', 'ocean', '#62d3cc', 3.0035e-6, 1, 2.36, 0.086)])
-  if (id === 'three') return centerOnBarycenter([
+  if (id === 'three') {
+    const bodies = centerOnBarycenter([
     star('Helios'),
     planet('pelagos', 'Pelagos', 'ocean', '#58d7c7', 0.0012, 1.54, 2.15, 0.122, 0.16),
     planet('ember', 'Ember', 'rock', '#ea9178', 0.00045, 2.46, -0.58, 0.103, -0.14),
-  ])
+    ])
+    // A shared tilt gives the opening orbits a readable separation from the reference grid.
+    const tilt = 0.26
+    for (const b of bodies) {
+      for (const key of ['position', 'velocity'] as const) {
+        const [x, y, z] = b[key]
+        b[key] = [x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt), z]
+      }
+    }
+    return bodies
+  }
   const bodies = [star('Sun', true),
     planet('mercury', 'Mercury', 'rock', '#c2afa0', 1.66e-7, 0.387, 0.6, 0.018, 0.122, 1.63e-5),
     planet('venus', 'Venus', 'rock', '#efc58b', 2.45e-6, 0.723, 2.2, 0.03, 0.059, 4.05e-5),
@@ -61,6 +72,7 @@ const additions = [
 ] as const
 
 export function makePlanet(serial: number, position: Vec, bodies: Body[]): Body {
+  if (!bodies.length) return { ...star('Sol'), id: 'user-' + serial, position: [...position] }
   const [base, kind, color] = additions[(serial - 1) % additions.length]
   const name = serial > additions.length ? base + ' ' + Math.ceil(serial / additions.length) : base
   let primary: Body | undefined

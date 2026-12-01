@@ -34,6 +34,8 @@ export class SpaceView {
   private draft?: Body
   private tip = new THREE.Vector3()
   private point = new THREE.Vector3()
+  private compassRotation = new THREE.Quaternion(0, 0, 0, 0)
+  private readonly axes = ['x', 'y', 'z'].map(id => document.getElementById('axis-' + id)!)
   private onSelect: (id: string) => void
   showTrails = true
   showLabels = true
@@ -98,8 +100,8 @@ export class SpaceView {
     this.extent = extent
     this.follow = ''
     this.controls.target.copy(center)
-    const direction = this.viewMode === 'top' ? new THREE.Vector3(0, 1, 0.01) : new THREE.Vector3(0.08, 0.54, 0.88)
-    const distance = extent * 1.08 / (Math.tan(THREE.MathUtils.degToRad(18.5)) * Math.min(this.camera.aspect, this.viewMode === 'top' ? 1 : 2.12))
+    const direction = this.viewMode === 'top' ? new THREE.Vector3(0, 1, 0.01) : new THREE.Vector3(0.08, 0.54, 0.98)
+    const distance = extent * 1.14 / (Math.tan(THREE.MathUtils.degToRad(18.5)) * Math.min(this.camera.aspect, this.viewMode === 'top' ? 1 : 2.12))
     this.camera.position.copy(center).addScaledVector(direction.normalize(), distance)
     this.grid.material.uniforms.spacing.value = extent / 5.8
     this.grid.position.y = -extent * 0.115
@@ -157,6 +159,10 @@ export class SpaceView {
         this.world.add(surface, path.line)
         item = { surface, label, path, radius: body.displayRadius }
         this.visuals.set(body.id, item)
+      }
+      if (item.label.textContent !== body.name) {
+        item.label.textContent = body.name
+        item.label.setAttribute('aria-label', 'Inspect ' + body.name)
       }
       const trail = state.trails?.[body.id]
       if (trail) item.path.updateTrail(body, trail)
@@ -233,6 +239,18 @@ export class SpaceView {
     }
     this.controls.update()
     this.camera.updateMatrixWorld()
+    if (!this.compassRotation.equals(this.camera.quaternion)) {
+      this.compassRotation.copy(this.camera.quaternion)
+      const inverse = this.camera.quaternion.clone().invert()
+      for (let i = 0; i < this.axes.length; i++) {
+        const v = new THREE.Vector3().setComponent(i, 1).applyQuaternion(inverse)
+        const group = this.axes[i]
+        group.querySelector('path')!.setAttribute('d', 'M32 32L' + (32 + v.x*20) + ' ' + (32 - v.y*20))
+        const label = group.querySelector('text')!
+        label.setAttribute('x', String(32 + v.x*28))
+        label.setAttribute('y', String(32 - v.y*28))
+      }
+    }
     this.stars.position.copy(this.camera.position)
     const labelBoxes: {x:number; y:number; w:number}[] = []
     const bodies = state?.bodies ?? []
@@ -242,7 +260,7 @@ export class SpaceView {
       const radius = Math.max(b.displayRadius, unitsPerPx * (b.kind === 'star' ? 13 : 5))
       item.radius = radius / unitsPerPx
       item.surface.scale.setScalar(radius)
-      item.path.line.visible = this.showTrails && Boolean(item.path.line.geometry.attributes.instanceStart)
+      item.path.line.visible = this.showTrails && item.path.hasPoints
       const p = this.pixel(item.surface.position)
       const lx = p.x + item.radius * 0.67 + 9, ly = p.y - item.radius * 0.64 - 18
       const w = 25 + b.name.length * 7
