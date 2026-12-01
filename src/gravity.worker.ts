@@ -1,0 +1,91 @@
+import { DAYS_PER_SECOND, DT, SPEEDS, type Collision, type Command, type State, type WorkerMessage } from './model'
+import { predict } from './physics'
+import { createPreset } from './presets'
+import { Timeline, warmTrails } from './timeline'
+
+let timeline = new Timeline([])
+let prelude = {}
+let playing = false
+let held = false
+let visible = true
+let speed = 1
+let elapsedDays = 0
+let previous = performance.now()
+let lastEmit = 0
+let lastTrails = 0
+let revision = 0
+let reset = 0
+let pendingCollisions: Collision[] = []
+let pendingPrediction: Extract<Command, { type: 'predict' }> | undefined
+const send = (message: WorkerMessage) => self.postMessage(message)
+
+function publish(withTrails = false) {
+  const now = performance.now()
+  const state: State = {
+    bodies: timeline.bodies, day: timeline.tick * DT, playing, speed,
+    start: timeline.start, cursor: timeline.cursor, end: timeline.end,
+    startDay: timeline.frame(timeline.start).tick * DT, endDay: timeline.frame(timeline.end).tick * DT,
+    revision, reset, collisions: pendingCollisions.splice(0),
+  }
+  if (withTrails || now - lastTrails >= 100) {
+    state.trails = timeline.trails(prelude)
+    lastTrails = now
+  }
+  lastEmit = now
+  send({ type: 'state', state })
+}
+
+function rebaseClock() { elapsedDays = 0; previous = performance.now() }
+
+self.onmessage = (event: MessageEvent<Command>) => {
+  const cmd = event.data
+  switch (cmd.type) {
+    case 'preset': {
+      timeline = new Timeline(createPreset(cmd.preset))
+      prelude = warmTrails(timeline.bodies)
+      pendingPrediction = undefined
+      pendingCollisions = []
+      reset++; revision++
+      speed = 1; playing = cmd.preset !== 'blank'; held = false
+      rebaseClock()
+      break
+    }
+    case 'play': playing = cmd.playing; rebaseClock(); break
+    case 'hold': held = cmd.held; rebaseClock(); break
+    case 'visibility': visible = cmd.visible; rebaseClock(); return
+    case 'speed': if (SPEEDS.some(s => s === cmd.speed)) speed = cmd.speed; rebaseClock(); break
+    case 'step': playing = false; rebaseClock(); pendingCollisions.push(...timeline.step()); revision++; break
+    case 'seek': case 'rewind':
+      playing = false; held = false; rebaseClock()
+      timeline.seek(cmd.type === 'rewind' ? timeline.start : cmd.index)
+      revision++
+      break
+    case 'add': pendingCollisions.push(...timeline.add(cmd.body)); revision++; break
+    case 'edit': pendingCollisions.push(...timeline.edit(cmd.id, cmd.patch)); revision++; break
+    case 'predict': pendingPrediction = cmd; return
+  }
+  publish(true)
+}
+
+setInterval(() => {
+  const now = performance.now()
+  const delta = Math.min((now - previous) / 1000, 0.1)
+  previous = now
+  if (visible && playing && !held && (timeline.bodies.length > 0 || timeline.cursor < timeline.end)) {
+    elapsedDays = Math.min(elapsedDays + delta * speed * DAYS_PER_SECOND, DT * 32)
+    // Yield regularly even for dense systems and a throttled tab.
+    let moved = false
+    const deadline = performance.now() + 6
+    while (elapsedDays >= DT && performance.now() < deadline) {
+      pendingCollisions.push(...timeline.step())
+      elapsedDays -= DT
+      moved = true
+    }
+    if ((moved && now - lastEmit >= 28) || pendingCollisions.length) publish()
+  }
+  if (pendingPrediction) {
+    const { body, sequence } = pendingPrediction
+    pendingPrediction = undefined
+    send({ type: 'preview', sequence, path: predict(timeline.bodies, body) })
+  }
+}, 8)
