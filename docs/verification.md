@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Sixteen numerical placement, physics, history and reference-frame tests passed. All 24 browser scenarios passed on the production build. The ZIP suite serves a fresh extraction under `/space-sim/`. They include both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Sixteen numerical placement, physics, history and reference-frame tests passed. All 24 Chromium scenarios passed on the production build and again on a fresh ZIP extraction served under `/space-sim/`. They include both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
 
 ## Orbital accuracy
 
@@ -55,7 +55,7 @@ The near-horizon mouse and touch launches started 10% down from the top of the v
 
 ## Catching moving planet labels on touch
 
-A 390 × 844 Chromium walkthrough tapped the first displayed position of Earth’s label as the camera moved from Whole system to Inner planets. On version 10, none of six taps opened Earth. The visible label measured 22.4 CSS pixels tall. An input trace showed a real touch reaching the canvas after Earth’s label had moved. The touch adjustment opened Earth on all six repeated trials. It keeps the displayed label compact and gives a tap a 44-pixel-high target at recently drawn positions. The same interaction passed inside the browser suite with every physics value and the history cursor unchanged. [Phone with Earth selected](media/touch-target-earth.webp)
+A 390 × 844 Chromium walkthrough tapped the first displayed position of Earth’s label as the camera moved from Whole system to Inner planets. On version 10, none of six taps opened Earth. The visible label measured 22.4 CSS pixels tall. An input trace showed a real touch reaching the canvas after Earth’s label had moved. The touch adjustment opened Earth on all six repeated trials. It keeps the displayed label compact and gives a tap a 44-pixel-high target at recently drawn positions. The same interaction passed in both production and archive browser runs, with every physics value and the history cursor unchanged. [Phone with Earth selected](media/touch-target-earth.webp)
 
 A second browser engine, WebKit 27.2 on Linux, opened the direct rift link with the three-body system running. The blue planet was visible beyond the volcanic ridge. Desktop and emulated phone profiles matched Ember, paused, went Home, added a fourth body and compared either side of that addition using History. Both muted sound, reloaded and retained their preference. These runs use browser emulation. Physical-device and independent first-time-player observation remain open. [WebKit ridge view](media/rift-webkit.webp)
 
@@ -87,6 +87,18 @@ The following are median intervals between animation frames in Chromium with the
 | 390 × 844, 2× density | 233 ms | 117 ms | 233 ms | 150 ms |
 
 The version 10 opening with Cinder Rift measured 100 ms holding and 117 ms turning on desktop, and 117 ms holding and 150 ms turning on the phone profile. The same 43-frame protocol and software renderer were used.
+
+## Final hosted verification
+
+Private version 12 serves the production archive from product commit `c77ffef` on `feat/orbital-sandbox`. Authenticated requests to the canonical entry point and all 26 hosted files matched the ZIP byte for byte, totaling 2,986,097 bytes. The Site retained one allowed user with the owner role, zero groups and zero external visitors. An unauthenticated request received HTTP 403. [Play Orbital](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site) · [Enter Cinder Rift](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#cinder-rift)
+
+A fresh phone profile displayed Add body and its tap-to-edit instruction. The guide exposed camera movement, orbit editing, placement and branching. The same profile tapped Earth’s initial label position during six successive camera approaches. All six opened Earth, and the paused day stayed at 2.5. The hosted desktop and phone both descended to Cinder Rift, saw Pelagos above the ridge, checked the surface phase on Pause and Step, turned toward an off-screen reference and returned Home. [Hosted desktop](media/rift-final-desktop.webp) · [Hosted phone](media/rift-final-touch.webp) · [Earth selected during the approach](media/touch-target-earth.webp)
+
+The hosted phone jumped across 957 recorded states to the frame before Vega’s launch on day 43.5. Desktop jumped across 364 states to day 57.75. Both restored Vega with the after button, then replaced the original future with Aster on that same day. Expanding History, the transport, fast-forward and sound settings fit 320 × 568, 390 × 844, 768 × 1024, 844 × 390 and 1440 × 900 layouts. At each size the touch action button measured 42 CSS pixels high with a measured 10.9-to-1 text contrast. [Hosted phone history](media/history-final-touch.webp)
+
+The final hosted loop edited Pelagos’s velocity, launched Vega during playback, ran at 16×, rewound, set another velocity and single-stepped the new branch. Near Pelagos, a strafe moved its label by 119 CSS pixels while Helios shifted 30. Touch pilots used thrust and look together, zoomed, returned Home and muted sound. On Pelagos, desktop and touch both selected the headland directly, glided past the coast during playback and took over with steering or thrust. A reduced-motion session reached the still overlook. [Fly past Lantern Cape](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#lantern-cape) · [Hosted coast](media/cape-final.webp)
+
+A 65-second run at 16× filled the entire 8,192-state history on the live Site. Vega’s launch at day 6.5 had passed out of the retained range by day 2,065.75. Its shortcut disappeared. Rewind reached the oldest retained state at day 18, where placing Aster created a fresh branch. Sound settings responded during fast-forward.
 
 ## Hosted verification from version 11
 
