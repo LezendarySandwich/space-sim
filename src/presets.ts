@@ -87,12 +87,16 @@ export function makePlanet(serial: number, position: Vec, bodies: Body[]): Body 
   const velocity: Vec = [0, 0, 0]
   let trailDays = 400
   if (primary) {
-    const dx = position[0] - primary.position[0], dz = position[2] - primary.position[2]
-    const r = Math.max(0.02, Math.hypot(dx, dz))
+    const dx = position[0] - primary.position[0], dy = position[1] - primary.position[1], dz = position[2] - primary.position[2]
+    const horizontal = Math.hypot(dx, dz)
+    const separation = Math.hypot(horizontal, dy)
+    const r = Math.max(0.02, separation)
     const speed = Math.sqrt(G * primary.mass / r)
-    velocity[0] = primary.velocity[0] - speed * dz / r
+    const tangentialSpeed = speed * (separation / r)
+    // Directly above or below the attractor, any horizontal tangent is perpendicular to the radius.
+    velocity[0] = primary.velocity[0] + tangentialSpeed * (horizontal ? -dz / horizontal : 1)
     velocity[1] = primary.velocity[1]
-    velocity[2] = primary.velocity[2] + speed * dx / r
+    velocity[2] = primary.velocity[2] + tangentialSpeed * (horizontal ? dx / horizontal : 0)
     trailDays = 2 * Math.PI * r / speed
   }
   return { id: 'user-' + serial, name, kind, color, mass: 0.0003, position, velocity,

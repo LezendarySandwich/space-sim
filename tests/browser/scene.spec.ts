@@ -221,6 +221,60 @@ test('camera references, close-up, pan, zoom and Home work independently of edit
   expect(errors).toEqual([])
 })
 
+for (const mobile of [false,true]) test.describe(mobile ? 'phone horizon' : 'desktop horizon', () => {
+  test.use({viewport:mobile ? {width:390,height:844} : {width:1280,height:800}, deviceScaleFactor:mobile ? 2 : 1,
+    hasTouch:mobile, isMobile:mobile, reducedMotion:'reduce'})
+  test('launching above the horizon keeps the planet in reach', async ({page},info) => {
+    const errors = await openSandbox(page)
+    await page.getByRole('button',{name:'Pause simulation'}).click()
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    const touch = mobile ? await page.context().newCDPSession(page) : undefined
+    async function press(x: number,y: number) {
+      if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+      else { await page.mouse.move(x,y); await page.mouse.down() }
+    }
+    async function move(x: number,y: number) {
+      if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]})
+      else await page.mouse.move(x,y,{steps:4})
+    }
+    async function release() {
+      if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      else await page.mouse.up()
+    }
+    // Read elevation from the drawn world-Y compass axis before placing through the shallow view.
+    const elevation = () => page.locator('#axis-y path').evaluate(n => {
+      const y = Number(n.getAttribute('d')!.split('L')[1].split(' ')[1])
+      return Math.acos(Math.min(1,Math.abs(32-y)/20)) * 180 / Math.PI
+    })
+    const start = await pointOnStage(page,.67,.62)
+    const finish = await pointOnStage(page,.67,mobile ? .495 : .56)
+    await press(start.x,start.y); await move(finish.x,finish.y); await release()
+    await expect.poll(elevation).toBeLessThan(16)
+    expect(await elevation()).toBeGreaterThan(9)
+    const add = page.locator(mobile ? '#mobile-add' : '#add-body')
+    if (mobile) await add.tap(); else await add.click()
+    const sky = await pointOnStage(page,.64,.10)
+    await press(sky.x,sky.y); await move(sky.x+24,sky.y-12)
+    await expect(page.locator('#mode-help')).toContainText('Elevation +')
+    await expect(page.locator('#mode-banner')).toBeInViewport({ratio:1})
+    await page.waitForFunction(() => window.testOrbit.lastPreview > 3)
+    await saveView(page,info,mobile ? 'placement-touch' : 'placement')
+    await release()
+    await expect(page.locator('.body-row')).toHaveCount(4)
+    const launched = (await current(page)).bodies.at(-1)!
+    expect(launched.position[1]).toBeGreaterThan(0.2)
+    expect(Math.hypot(...launched.position)).toBeLessThan(mobile ? 8 : 4)
+    if (mobile) await add.tap(); else await add.click()
+    const near = await pointOnStage(page,.65,.24)
+    await press(near.x,near.y); await release()
+    await expect(page.locator('.body-row')).toHaveCount(5)
+    const tapped = (await current(page)).bodies.at(-1)!
+    expect(Math.hypot(...tapped.position)).toBeLessThan(mobile ? 8 : 4)
+    console.log('Near-horizon placement radius (AU)', mobile ? 'phone' : 'desktop', Math.hypot(...launched.position), Math.hypot(...tapped.position))
+    expect(errors).toEqual([])
+  })
+})
+
 test('the Earth velocity handle stays draggable at maximum solar-system magnification', async ({page}) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)
@@ -335,11 +389,7 @@ test('presets, display, follow, accurate edits, and one collision with rewind', 
   await page.locator('.body-row[data-body="neptune"]').click()
   await page.getByRole('button',{name:'Follow',exact:true}).click()
   await expect(page.getByRole('button',{name:'Following',exact:true})).toHaveAttribute('aria-pressed','true')
-  const centerOffset = () => page.locator('.body-label[data-body="neptune"]').evaluate(label => {
-    const r = label.getBoundingClientRect(), s = document.getElementById('stage')!.getBoundingClientRect()
-    return Math.abs(r.left - (s.left+s.width/2))
-  })
-  await expect.poll(centerOffset).toBeLessThan(55)
+  await expect.poll(async () => (await selectedFrame(page)).offset).toBeLessThan(3)
   await page.getByRole('button',{name:'Close inspector'}).click()
   await page.getByRole('switch',{name:'Body labels'}).click()
   await expect(page.locator('.body-label:visible')).toHaveCount(0)

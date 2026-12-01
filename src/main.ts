@@ -29,7 +29,7 @@ let seekFrame = 0
 let tap: { id: number; x: number; y: number } | undefined
 interface Drag {
   id: number; x: number; y: number; body: Body; place: boolean; moved: boolean
-  start: Vec; original: Vec; hiddenVelocity: Vec; handle: boolean; scale: number
+  start: Vec; original: Vec; hiddenVelocity: Vec; handle: boolean; scale: number; referenceHeight?: number
 }
 let drag: Drag | undefined
 let view: SpaceView
@@ -197,9 +197,14 @@ el('cancel-mode').onclick = endMode
 
 function queuePrediction(force = false) {
   if (!drag) return
-  view.aim(drag.body, drag.place)
+  view.aim(drag.body, drag.place, drag.referenceHeight)
   const magnitude = Math.hypot(...drag.body.velocity)
-  el('mode-help').textContent = magnitude.toPrecision(3) + ' AU/day · ' + (drag.place ? 'Release to launch' : 'Release to apply velocity')
+  let plane = ''
+  if (drag.referenceHeight !== undefined) {
+    const elevation = drag.body.position[1] - drag.referenceHeight
+    plane = drag.place ? 'Elevation ' + (elevation > 0 ? '+' : '') + Number(elevation.toPrecision(3)) + ' AU · ' : 'View plane · '
+  }
+  el('mode-help').textContent = plane + magnitude.toPrecision(3) + ' AU/day · ' + (drag.place ? 'Release to launch' : 'Release to apply velocity')
   el('mode-banner').hidden = false
   if (!drag.place) el('run-state').querySelector('span')!.textContent = 'AIMING'
   const now = performance.now()
@@ -230,15 +235,15 @@ stage.addEventListener('pointerdown', event => {
   if (mode === 'none' && !handle) { tap = {id:event.pointerId,x:event.clientX,y:event.clientY}; return }
   const place = mode === 'add'
   const existing = state.bodies.find(b => b.id === selected)
-  const height = place ? view.controls.target.y : existing?.position[1] ?? 0
-  const normal = view.beginPlacementPlane(height, place ? undefined : existing?.position)
-  const hit = view.planePoint(event.clientX,event.clientY)
-  if (!hit || (!place && !existing)) return
+  if (!place && !existing) return
+  const placement = view.beginPlacement(event.clientX,event.clientY, place ? undefined : existing?.position)
+  if (!placement) return
+  const {position:hit, normal, referenceHeight} = placement
   event.preventDefault(); event.stopPropagation()
   const body = place ? makePlanet(serial + 1,hit,state.bodies) : copyBody(existing!)
   const normalSpeed = place ? 0 : normal.reduce((sum, n, i) => sum + n * body.velocity[i], 0)
   const hiddenVelocity: Vec = [normalSpeed * normal[0], normalSpeed * normal[1], normalSpeed * normal[2]]
-  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,body,place,moved:false,start:hit,original:[...body.velocity],hiddenVelocity,handle,scale:view.velocityScale}
+  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,body,place,moved:false,start:hit,original:[...body.velocity],hiddenVelocity,handle,scale:view.velocityScale,referenceHeight}
   if (!place) send({type:'hold',held:true})
   view.navigation.hold()
   stage.setPointerCapture(event.pointerId)

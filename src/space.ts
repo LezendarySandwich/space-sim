@@ -29,6 +29,12 @@ export class SpaceView {
   private readonly path = new OrbitPath(2.5, true)
   private readonly arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xa4f7da)
   private readonly draftMarker = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({color: 0x98f0cb, transparent: true, opacity: 0.6}))
+  private readonly elevationGuide = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
+    new THREE.LineDashedMaterial({color:0x9bdabd, transparent:true, opacity:0.72, depthWrite:false}),
+  )
+  private readonly elevationFoot = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 24),
+    new THREE.MeshBasicMaterial({color:0xa8e9cb, transparent:true, opacity:0.76, side:THREE.DoubleSide, depthWrite:false}))
   private visuals = new Map<string, VisibleBody>()
   private state?: State
   private trails: Trails = {}
@@ -76,8 +82,10 @@ export class SpaceView {
     this.navigation = new CameraNavigation(this.camera, this.controls,
       () => this.stage.dispatchEvent(new Event('navigationchange')), document.querySelector<HTMLOutputElement>('#zoom-level')!)
     this.grid.visible = false
-    this.world.add(this.sky, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line)
-    this.arrow.visible = this.draftMarker.visible = false
+    this.world.add(this.sky, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line, this.elevationGuide, this.elevationFoot)
+    this.elevationFoot.rotation.x = -Math.PI / 2
+    this.elevationGuide.computeLineDistances()
+    this.arrow.visible = this.draftMarker.visible = this.elevationGuide.visible = this.elevationFoot.visible = false
     this.world.add(new THREE.HemisphereLight(0xc6dafa, 0x171d29, 0.55))
     const rimLight = new THREE.DirectionalLight(0x8dbffa, 0.52)
     rimLight.position.set(-3, 1.5, -3)
@@ -211,19 +219,32 @@ export class SpaceView {
     for (const hit of state.collisions) this.flash(hit)
   }
 
-  beginPlacementPlane(height: number, anchor?: Vec) {
-    const direction = this.camera.getWorldDirection(new THREE.Vector3())
-    const origin = anchor ? new THREE.Vector3(...anchor) : this.controls.target.clone().setY(height)
-    if (Math.abs(direction.y) < 0.17) this.placementPlane.setFromNormalAndCoplanarPoint(direction, origin)
-    else this.placementPlane.set(new THREE.Vector3(0, 1, 0), -height)
-    return this.placementPlane.normal.toArray() as Vec
-  }
-
-  planePoint(clientX: number, clientY: number): Vec | null {
+  private pointerRay(clientX: number, clientY: number) {
     const rect = this.stage.getBoundingClientRect()
     const mouse = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
     this.ray.setFromCamera(mouse, this.camera)
-    const hit = this.ray.ray.intersectPlane(this.placementPlane, new THREE.Vector3())
+    return this.ray.ray
+  }
+
+  beginPlacement(clientX: number, clientY: number, anchor?: Vec) {
+    const ray = this.pointerRay(clientX, clientY)
+    const direction = this.camera.getWorldDirection(new THREE.Vector3())
+    const origin = anchor ? new THREE.Vector3(...anchor) : this.controls.target
+    this.placementPlane.set(new THREE.Vector3(0, 1, 0), -origin.y)
+    const distance = ray.distanceToPlane(this.placementPlane)
+    const focusDepth = new THREE.Vector3().subVectors(origin, this.camera.position).dot(direction)
+    // The horizon can split the viewport even when the center ray still meets the orbital plane.
+    const horizonVisible = Math.abs(direction.y) < Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    const viewPlane = horizonVisible || Math.abs(ray.direction.y) < 0.14 || distance === null || distance > focusDepth * 2
+    if (viewPlane) this.placementPlane.setFromNormalAndCoplanarPoint(direction, origin)
+    const hit = ray.intersectPlane(this.placementPlane, new THREE.Vector3())
+    if (!hit || !Number.isFinite(hit.lengthSq())) return
+    return { position:hit.toArray() as Vec, normal:this.placementPlane.normal.toArray() as Vec,
+      referenceHeight:viewPlane ? origin.y : undefined }
+  }
+
+  planePoint(clientX: number, clientY: number): Vec | null {
+    const hit = this.pointerRay(clientX, clientY).intersectPlane(this.placementPlane, new THREE.Vector3())
     return hit && Number.isFinite(hit.lengthSq()) ? hit.toArray() as Vec : null
   }
 
@@ -242,13 +263,27 @@ export class SpaceView {
     return best
   }
 
-  aim(body?: Body, isNew = false) {
+  aim(body?: Body, isNew = false, referenceHeight?: number) {
     this.draft = body
     this.refreshTrails()
     this.draftMarker.visible = Boolean(body && isNew)
+    this.elevationGuide.visible = this.elevationFoot.visible = false
     if (body) {
       this.draftMarker.position.fromArray(body.position)
       this.draftMarker.scale.setScalar(body.displayRadius)
+      if (isNew && referenceHeight !== undefined) {
+        const height = body.position[1] - referenceHeight
+        const pixel = this.controls.getDistance() * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height
+        if (Math.abs(height) > pixel * 8) {
+          this.elevationGuide.visible = this.elevationFoot.visible = true
+          this.elevationGuide.position.set(body.position[0], referenceHeight, body.position[2])
+          this.elevationGuide.scale.y = height
+          this.elevationGuide.material.dashSize = pixel * 5 / Math.abs(height)
+          this.elevationGuide.material.gapSize = pixel * 4 / Math.abs(height)
+          this.elevationFoot.position.copy(this.elevationGuide.position)
+          this.elevationFoot.scale.setScalar(pixel * 6)
+        }
+      }
     } else this.path.line.visible = false
   }
   preview(path: Vec[]) {

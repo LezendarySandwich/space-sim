@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createPreset } from '../src/presets'
+import { createPreset, makePlanet } from '../src/presets'
 import { copyBody, DT, G, type TrailPoint, type Vec } from '../src/model'
 import { relativeTrail } from '../src/relativeTrail'
 import { integrate, mergeContacts, prediction } from '../src/physics'
@@ -45,6 +45,22 @@ test('solar prehistory traces the outer orbits with the same Newtonian integrato
   for (let tick = 0; tick < -latest.day / DT; tick++) integrate(bodies,-DT,false)
   assert.deepEqual(latest.position,bodies.at(-1)!.position)
   console.log({neptuneSeedDays:-neptune[0].day, neptuneArcDegrees:sweep * 180 / Math.PI})
+})
+
+test('tap placement gives inclined and polar positions a perpendicular circular speed', () => {
+  const star = createPreset('binary')[0]
+  star.position = [2, 3, -1]
+  star.velocity = [0.013, -0.002, 0.019]
+  assert.deepEqual(makePlanet(1, star.position, [star]).velocity, star.velocity)
+  const offsets: Vec[] = [[3,4,0], [0,5,0], [0,-5,0], [-1,0,0]]
+  for (const offset of offsets) {
+    const position = star.position.map((v,i) => v + offset[i]) as Vec
+    const body = makePlanet(1, position, [star])
+    const v = body.velocity.map((n,i) => n - star.velocity[i])
+    const radial = v.reduce((sum,n,i) => sum + n * offset[i], 0)
+    assert.ok(Math.abs(radial) < 1e-14)
+    assert.ok(Math.abs(Math.hypot(...v) - Math.sqrt(G * star.mass / Math.hypot(...offset))) < 1e-14)
+  }
 })
 
 test('long drawing trails survive rewind-buffer rollover, same-day edits and branches', () => {
