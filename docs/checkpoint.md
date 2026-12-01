@@ -1,6 +1,6 @@
 # Release checkpoint
 
-**Working branch** — `feat/orbital-sandbox`. The first playable commit is `f6914d4`. The sky, camera and timeline redesign landed in `f1e798e`. Hosted version 3 introduced moving reference frames in `5d79433`.
+**Working branch** — `feat/orbital-sandbox`. The first playable commit is `f6914d4`. The sky, camera and timeline redesign landed in `f1e798e`. Moving reference frames landed in `5d79433`. Hosted version 4 serves the high-zoom control fix from `8f75210`.
 
 **Working now** — A 360° photographic Milky Way frames the running three-body preset. The camera can orbit, pan, zoom, fly to a sunlit close-up or return Home. Following a body shows neighboring trails and launch previews relative to it. The reference menu also offers world-space trails. At maximum Solar System magnification, the velocity handle pins to the viewport edge. Normal playback advances two days per second. History pauses and opens a stationary ruler for scrubbing and branching.
 
