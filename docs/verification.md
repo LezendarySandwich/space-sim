@@ -41,6 +41,12 @@ At 390 × 844 CSS pixels with a 2× pixel ratio, Chromium touch emulation comple
 
 [Desktop opening scene](media/desktop.png) · [Touch opening scene](media/touch.png) · [Pelagos close-up](media/closeup.webp) · [Velocity aiming](media/aiming.png) · [Paused history](media/history.webp)
 
+## Hosted verification
+
+Version 3 publishes working-branch commit `5d79433`. Authenticated HTTP requests returned the exact tested entry page, main JavaScript, worker, stylesheet, sky photograph and sky credit. Those six files totaled 2,308,177 bytes.
+
+A fresh desktop Chromium session used the hosted files to aim Pelagos, launch a fourth planet during playback, select 16×, open History, rewind to the start and set a different X velocity of 0.02614 AU/day. The old future ended at day zero after the edit. Single-step advanced to day 0.25. Choosing Pelagos as the new reference and opening Close-up also passed. At 390 × 844 CSS pixels, a second session with touch emulation exercised the zoom buttons, Home and mute. The two sessions fetched twelve distinct same-origin resources. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+
 ## Release contents
 
 The archive contains 19 files and is 1,957,715 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
