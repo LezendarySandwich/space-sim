@@ -154,7 +154,7 @@ export class SpaceView {
   setGrid(value: boolean) { this.grid.visible = value }
   get velocityScale() {
     const auPerPixel = this.camera.position.distanceTo(this.controls.target) * 2 * Math.tan(THREE.MathUtils.degToRad(18.5)) / this.height
-    return Math.max(15, Math.min(3000, auPerPixel * 5300))
+    return Math.min(3000, auPerPixel * 5300)
   }
 
   update(state: State) {
@@ -248,6 +248,30 @@ export class SpaceView {
     return { x: (p.x + 1) * this.width / 2, y: (1 - p.y) * this.height / 2, z: p.z }
   }
 
+  private positionHandle(origin: THREE.Vector3, direction: THREE.Vector3) {
+    const base = this.pixel(origin), tip = this.pixel(this.tip)
+    const left = 29, right = this.width - 29, top = Math.min(145, this.height * 0.22), bottom = this.height - Math.min(80, this.height * 0.16)
+    const centered = base.z >= -1 && base.z <= 1 && base.x >= left && base.x <= right && base.y >= top && base.y <= bottom
+    const outside = tip.z < -1 || tip.z > 1 || tip.x < left || tip.x > right || tip.y < top || tip.y > bottom
+    const pinned = centered && outside
+    if (pinned) {
+      // A short segment stays in front of the camera even when the true tip passes behind it.
+      const near = this.pixel(this.tip.copy(origin).addScaledVector(direction,this.camera.position.distanceTo(origin) * 0.02))
+      let dx = near.x - base.x, dy = near.y - base.y
+      if (Math.hypot(dx,dy) < 0.01) { dx = 0; dy = -1 }
+      const tx = dx > 0 ? (right - base.x) / dx : dx < 0 ? (left - base.x) / dx : Infinity
+      const ty = dy > 0 ? (bottom - base.y) / dy : dy < 0 ? (top - base.y) / dy : Infinity
+      const reach = Math.min(tx,ty)
+      tip.x = base.x + dx * reach; tip.y = base.y + dy * reach
+      this.velocityHandle.style.setProperty('--bearing',Math.atan2(dy,dx) + 'rad')
+    }
+    this.velocityHandle.classList.toggle('edge-handle',pinned)
+    this.velocityHandle.title = pinned ? 'Velocity extends beyond the view. Drag to adjust.' : 'Drag to aim velocity'
+    this.velocityHandle.hidden = base.z < -1 || base.z > 1 || (!pinned && (tip.z < -1 || tip.z > 1))
+    this.velocityHandle.style.transform = 'translate(' + tip.x + 'px,' + tip.y + 'px)'
+    return base
+  }
+
   private flash(hit: Collision) {
     const mapCanvas = document.createElement('canvas')
     mapCanvas.width = mapCanvas.height = 96
@@ -337,11 +361,9 @@ export class SpaceView {
       this.arrow.position.copy(origin)
       this.arrow.setDirection(direction); this.arrow.setLength(length, minimum * 0.45, minimum * 0.21)
       this.tip.copy(origin).addScaledVector(direction, length)
-      const tip = this.pixel(this.tip), base = this.pixel(origin)
+      const base = this.positionHandle(origin,direction)
       const r = (this.visuals.get(chosen.id)?.radius ?? 12) + 6
       this.selection.hidden = base.z < -1 || base.z > 1
-      this.velocityHandle.hidden = this.selection.hidden || tip.z < -1 || tip.z > 1
-      this.velocityHandle.style.transform = 'translate(' + tip.x + 'px,' + tip.y + 'px)'
       this.selection.style.cssText = 'width:' + r * 2 + 'px;height:' + r * 2 + 'px;transform:translate(' + base.x + 'px,' + base.y + 'px)'
     }
     this.bursts = this.bursts.filter(burst => {

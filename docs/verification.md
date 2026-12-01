@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Ten physics, history and reference-frame tests passed. The camera and timeline update has eight Chromium scenarios. The release was checked on the production build and on the extracted ZIP served from a plain static server under `/space-sim/`.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Ten physics, history and reference-frame tests passed. The camera and timeline update has nine Chromium scenarios. The release was checked on the production build and on the extracted ZIP served from a plain static server under `/space-sim/`.
 
 ## Orbital accuracy
 
@@ -24,9 +24,10 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 | Open a fresh profile | The running preset displayed three labeled bodies and their existing paths. The day counter advanced. Clicking the star opened its inspector. |
 | Aim a body | Dragging Pelagos's handle showed a dashed worker-predicted path and speed in AU/day. Releasing changed its velocity and continued playback. |
 | Add during playback | Pressing in the viewport, dragging, and releasing created a fourth body. The running indicator stayed active. |
-| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 51 ms on the production build and 52 ms on the extracted archive. |
+| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 53 ms on the production build and 50 ms on the extracted archive. |
 | Review time | The live day display showed integers with the ruler hidden. The measured 1× rate stayed within 1.35–2.65 simulated days per second around the two-day target. Opening History paused, kept the endpoints fixed and exposed quarter-day keyboard scrubbing. |
 | Move the camera | Selecting Pelagos as the reference kept it centered while Ember was edited. Close-up filled over 28% of the shorter viewport dimension with the selected planet. Dragging in Pan released the reference, zoom controls changed magnification and Home restored 1× at the system center. Rewinding before the tracked fourth body existed restored the system-center reference. |
+| Aim at maximum zoom | On Earth in the Solar System, zooming beyond 1,600× kept the velocity handle inside the viewport. The edge indicator stayed draggable, displayed a worker forecast and applied the edited velocity. Home returned to 1×. |
 | Aim from another frame | While tracking Pelagos, dragging to aim Ember produced a worker preview relative to Pelagos. Cancelling preserved every body’s state. The reference menu switched between body-relative and world-space trails while paused. |
 | Rewind and branch | Scrubbing back removed the fourth body. Scrubbing forward restored the exact original bodies and velocities. Returning to the start and setting Pelagos's X velocity to 0.029125 AU/day replaced the future and produced a different trajectory. |
 | Build from scratch and collide | A blank canvas accepted a star, exact mass and 3D component edits, and a planet at the same location. The merger combined their mass, flashed, displayed their names, and emitted one collision event. Rewind restored the pre-impact mass. |
@@ -49,8 +50,8 @@ A fresh desktop Chromium session used the hosted files to aim Pelagos, launch a 
 
 ## Release contents
 
-The archive contains 19 files and is 1,957,715 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
+The archive contains 19 files and is 1,958,099 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
 
-`SHA-256  79796eff2551387d940675d91696a43bc97eb8ee9ef99cfe8dbbf6f95ae4ea1d`
+`SHA-256  b94b586c7e3793efe611ea1182fb49f6a478de485c4e4a5516a42fa8aa95dc93`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

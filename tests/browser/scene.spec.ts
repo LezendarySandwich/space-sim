@@ -170,6 +170,29 @@ test('camera references, close-up, pan, zoom and Home work independently of edit
   expect(errors).toEqual([])
 })
 
+test('the Earth velocity handle stays draggable at maximum solar-system magnification', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900})
+  const errors = await openSandbox(page)
+  await page.getByRole('button',{name:'Solar System',exact:true}).click()
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await page.locator('.body-row[data-body="earth"]').click()
+  await page.getByRole('button',{name:'Close-up',exact:true}).click()
+  for (let i=0; i<12; i++) await page.getByRole('button',{name:'Zoom in',exact:true}).click()
+  await expect.poll(() => page.locator('#zoom-level').evaluate(n => parseFloat(n.textContent!))).toBeGreaterThan(1600)
+  const handle = page.getByRole('button',{name:'Drag velocity handle'})
+  await expect(handle).toHaveClass(/edge-handle/)
+  await expect(handle).toBeInViewport({ratio:1})
+  const h = (await handle.boundingBox())!
+  await page.mouse.move(h.x+h.width/2,h.y+h.height/2); await page.mouse.down()
+  await page.mouse.move(h.x+h.width/2-16,h.y+h.height/2+12,{steps:3})
+  await page.waitForFunction(() => window.testOrbit.lastPreview > 3)
+  await page.mouse.up()
+  await expect(page.locator('#toast')).toHaveText('Velocity updated')
+  await page.getByRole('button',{name:'Fit system to view'}).click()
+  await expect(page.locator('#zoom-level')).toHaveText('1.0×')
+  expect(errors).toEqual([])
+})
+
 test('aim, add during play, fast-forward, scrub, then take a different path', async ({page},info) => {
   await page.setViewportSize({width:1280,height:800})
   const errors = await openSandbox(page)

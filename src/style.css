@@ -94,6 +94,8 @@ kbd { padding: 1px 5px; border: 1px solid #394b53; border-radius: 4px; color: #a
 .velocity-handle { position: absolute; top: 0; left: 0; width: 26px; height: 26px; border-radius: 50%; translate: -50% -50%; pointer-events: auto; cursor: grab; touch-action: none; z-index: 2; }
 .velocity-handle::after { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #c1f9dd; background: #284c40; box-shadow: 0 0 0 3px #17352c80; }
 .velocity-handle:hover { background: #82ddb52a; }
+.velocity-handle.edge-handle { background: #0b191bcc; box-shadow: 0 0 0 1px #7aab9a88; }
+.edge-handle::before { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border: solid #c1f9dd; border-width: 1.5px 1.5px 0 0; transform: translate(-50%,-50%) rotate(var(--bearing)) translateX(10px) rotate(45deg); }
 .stage-heading,.view-tools,.guide-hint,.compass,.mobile-add,.mode-banner,.toast,.empty-scene { position: absolute; z-index: 3; }
 .stage-heading { left: clamp(20px,2.4vw,38px); top: 27px; pointer-events: none; }
 .state-chip { display: inline-flex; align-items: center; gap: 6px; color: #a0e9c6; font: 500 11px/1 var(--mono); letter-spacing: 1.2px; }
