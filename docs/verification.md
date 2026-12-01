@@ -66,9 +66,17 @@ The following are median intervals between animation frames in Chromium with the
 | 1280 × 800, 1× density | 200 ms | 100 ms | 200 ms | 117 ms |
 | 390 × 844, 2× density | 233 ms | 117 ms | 233 ms | 150 ms |
 
+A second run with the checked-in measurement script recorded median turning intervals of 133 ms at desktop size and 150 ms at phone size.
+
 ## Hosted verification
 
-The previous owner-only deployment served product commit `ee4bde8`. This release is packaged and both local browser suites passed. The hosted byte comparison and walkthrough follow private publication. [Hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+Owner-only version 9 serves product commit `ae0f9ed` from `feat/orbital-sandbox`. During rollout, the new JavaScript URL briefly served the previous HTML shell. A repeat authenticated comparison matched all 26 hosted files with the verified ZIP across 2,953,576 bytes before the hosted walkthrough began. The Site retained one owner, zero groups and zero external visitors. [Play Orbital](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+
+The desktop and 390 × 844 touch sessions selected Lantern Cape directly on the globe. Both cameras glided with the simulation running, zoomed and returned to manual control on the next thrust or look input. Home restored the barycenter. A separate fresh load of the flyby link opened the running system at the reduced-motion overlook. [Enter the flyby](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#lantern-cape) · [Hosted desktop](media/cape-live-desktop.webp) · [Hosted phone](media/cape-live-touch.webp)
+
+The desktop strafe shifted nearby Pelagos by 122 CSS pixels and Helios by 33. Inspection revealed the active orbit and closing the inspector cleared it. Two fresh profiles launched a fourth body from the opening spacecraft and rewound to three. Desktop play also changed an existing velocity, launched during playback, selected 16×, rewound and branched to 0.02614 AU/day in the X direction. Single-step advanced the new future to day 0.25. The Solar System’s inner-region labels, Earth’s close-up and edge velocity handle worked. [Desktop launch](media/ship-drop.webp) · [Touch launch](media/ship-drop-touch.webp)
+
+The hosted phone used simultaneous thrust and look, zoom, Home and mute. Both profiles launched from nearly level camera angles. The full walkthrough reported zero application errors and loaded 17 distinct same-origin resources.
 
 ## Release contents
 
