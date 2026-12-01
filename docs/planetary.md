@@ -2,6 +2,8 @@
 
 Ember uses lunar color and height data. Pelagos uses original terrain, a separate cloud shell, ocean glints and directional atmospheric scattering. The materials are artistic interpretations for this fictional system.
 
+Cinder Rift is a fictional volcanic feature added to Ember. Its obsidian spires, branching molten chambers, talus and light are original procedural artwork for Orbital. The underlying global color and elevation come from the lunar sources below.
+
 ## Lunar color and elevation
 
 NASA’s CGI Moon Kit supplies co-registered global, equirectangular maps in selenographic longitude and latitude. North is at the top, east is to the right, 0° longitude is at the horizontal center, and ±180° is at the seam. Both local maps retain the source extents, orientation and phase. Give both maps identical UVs, repeat and offset. [NASA CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)

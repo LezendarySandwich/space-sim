@@ -7,11 +7,11 @@ import { INNER_PLANETS, NEW_PLANET_RADIUS } from './presets'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
 import { createGrid, createStars, OrbitPath } from './visuals'
 import { DustField } from './dust'
-import { CAPE_NAME } from './capeFrame'
+import { LANDMARKS, landmarkOf, type Landmark } from './landmarkFrames'
 
 interface VisibleBody {
   surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
-  cape?: THREE.Object3D
+  landmark?: THREE.Object3D
   x: number; y: number; depth: number; inFront: boolean; labelSide: number
 }
 
@@ -59,6 +59,12 @@ export class SpaceView {
   private point = new THREE.Vector3()
   private compassRotation = new THREE.Quaternion(0, 0, 0, 0)
   private readonly axes = ['x', 'y', 'z'].map(id => document.getElementById('axis-' + id)!)
+  private readonly bearing=document.querySelector<HTMLButtonElement>('#flight-bearing')!
+  private readonly bearingName=this.bearing.querySelector('span')!
+  private readonly bearingRange=this.bearing.querySelector('small')!
+  private readonly sightFrustum=new THREE.Frustum()
+  private readonly sightMatrix=new THREE.Matrix4()
+  private readonly sightSphere=new THREE.Sphere()
   private onSelect: (id: string) => void
   showTrails = true
   showLabels = true
@@ -181,14 +187,14 @@ export class SpaceView {
     this.navigation.closeUp(body, light)
     this.inspect(id)
   }
-  visitCape() {
-    const item = this.visuals.get('pelagos')
-    const cape = item?.cape
-    if (!cape) return
-    this.navigation.visitCape(() => {
-      if (this.visuals.get('pelagos') !== item) return undefined
-      cape.updateWorldMatrix(true,false)
-      return cape.matrixWorld
+  visit(id:Landmark) {
+    const body=LANDMARKS[id].body, item=this.visuals.get(body)
+    const landmark=item?.landmark
+    if (!landmark) return
+    this.navigation.visit(id,() => {
+      if (this.visuals.get(body)!==item) return undefined
+      landmark.updateWorldMatrix(true,false)
+      return landmark.matrixWorld
     })
   }
   select(id: string) { this.selected = id }
@@ -229,7 +235,8 @@ export class SpaceView {
         this.labels.append(label)
         const path = new OrbitPath()
         this.world.add(surface, path.line)
-        item = {surface, label, path, cape:surface.getObjectByName(CAPE_NAME), radius:body.displayRadius,
+        const destination=landmarkOf(body.id)
+        item = {surface, label, path, landmark:destination&&surface.getObjectByName(LANDMARKS[destination].name), radius:body.displayRadius,
           x:0, y:0, depth:0, inFront:false, labelSide:0}
         this.visuals.set(body.id, item)
       }
@@ -251,18 +258,23 @@ export class SpaceView {
     return this.ray.ray
   }
 
-  hitCape(clientX: number, clientY: number) {
-    const item = this.visuals.get('pelagos'), cape = item?.cape
-    if (!cape || this.navigation.atCape) return false
+  landmarkAt(clientX:number,clientY:number): Landmark | undefined {
+    if (this.navigation.destination) return
     const ray = this.pointerRay(clientX,clientY)
-    const hit = this.ray.intersectObject(cape,true)[0]
-    if (!hit) return false
+    let nearest=Infinity, found:Landmark|undefined
+    for (const id of ['cape','rift'] as const) {
+      const landmark=this.visuals.get(LANDMARKS[id].body)?.landmark
+      if (!landmark) continue
+      const hit=this.ray.intersectObject(landmark,true)[0]
+      if (hit && hit.distance<nearest) { nearest=hit.distance; found=id }
+    }
+    if (!found) return
     const sphere = new THREE.Sphere(), point = new THREE.Vector3()
     for (const {surface} of this.visuals.values()) {
       sphere.set(surface.position,surface.scale.x)
-      if (ray.intersectSphere(sphere,point) && point.distanceTo(ray.origin) < hit.distance - .00015) return false
+      if (ray.intersectSphere(sphere,point) && point.distanceTo(ray.origin)<nearest-.00015) return
     }
-    return true
+    return found
   }
 
   beginPlacement(clientX: number, clientY: number, anchor?: Vec) {
@@ -383,12 +395,12 @@ export class SpaceView {
     this.bursts.push({sprite, born: performance.now(), size: this.extent * 0.08})
   }
 
-  private coastOccludes(x: number, y: number, coast: VisibleBody, distance: number) {
+  private terrainOccludes(x: number, y: number, coast: VisibleBody, distance: number) {
     this.ray.setFromCamera(new THREE.Vector2(2*x/this.width-1,1-2*y/this.height),this.camera)
     const globe = new THREE.Sphere(coast.surface.position,coast.surface.scale.x)
     const shore = this.ray.ray.intersectSphere(globe,this.point)
     if (shore && shore.distanceTo(this.camera.position)<distance) return true
-    const hit = coast.cape && this.ray.intersectObject(coast.cape,true)[0]
+    const hit = coast.landmark && this.ray.intersectObject(coast.landmark,true)[0]
     return !!hit && hit.distance<distance
   }
 
@@ -396,9 +408,13 @@ export class SpaceView {
     const boxes: {x: number; y: number; width: number}[] = []
     const chosen = bodies.find(b => b.id === this.selected)
     const ordered = chosen ? [chosen, ...bodies.filter(b => b !== chosen)] : bodies
-    const pelagos = this.visuals.get('pelagos')
-    const coast = pelagos && this.camera.position.distanceToSquared(pelagos.surface.position)<(pelagos.surface.scale.x*2.5)**2 ? pelagos : undefined
-    if (coast?.cape) coast.cape.updateWorldMatrix(true,true)
+    let coast:VisibleBody|undefined, nearest=2.5
+    for (const item of this.visuals.values()) {
+      if (!item.landmark) continue
+      const distance = this.camera.position.distanceTo(item.surface.position)/item.surface.scale.x
+      if (distance<nearest) { nearest=distance; coast=item }
+    }
+    coast?.landmark?.updateWorldMatrix(true,true)
     for (const b of ordered) {
       const item = this.visuals.get(b.id)!
       item.label.classList.toggle('chosen', b === chosen)
@@ -410,7 +426,7 @@ export class SpaceView {
       })
       let visible = false
       const distance = this.camera.position.distanceTo(item.surface.position)-item.surface.scale.x
-      const occulted = coast && item !== coast && onScreen && this.coastOccludes(item.x,item.y,coast,distance)
+      const occulted = coast && item !== coast && onScreen && this.terrainOccludes(item.x,item.y,coast,distance)
       if (this.showLabels && onScreen && !eclipsed && !occulted) {
         // Width of the label's dot, padding and monospaced glyphs, in CSS pixels.
         const width = Math.ceil(27 + b.name.length * 7.2)
@@ -429,7 +445,7 @@ export class SpaceView {
             const px = THREE.MathUtils.clamp(p.x, x, x + width), py = THREE.MathUtils.clamp(p.y, y, y + height)
             return Math.hypot(px - p.x, py - p.y) < p.radius + 2
           })
-          if (coversPlanet || (coast && item !== coast && this.coastOccludes(x+width*.5,y+height*.5,coast,distance))) continue
+          if (coversPlanet || (coast && item !== coast && this.terrainOccludes(x+width*.5,y+height*.5,coast,distance))) continue
           item.labelSide = side
           item.label.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'
           boxes.push({x, y, width})
@@ -439,6 +455,37 @@ export class SpaceView {
       }
       item.label.hidden = !visible
     }
+  }
+
+  private updateBearing() {
+    const nav=this.navigation, target=this.visuals.get(nav.reference)
+    if (nav.dragMode!=='fly' || !target || nav.destination || this.draft || this.inspected) {
+      this.bearing.hidden=true
+      return
+    }
+    this.sightMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse)
+    this.sightFrustum.setFromProjectionMatrix(this.sightMatrix)
+    this.sightSphere.set(target.surface.position,target.surface.scale.x)
+    this.bearing.hidden=this.sightFrustum.intersectsSphere(this.sightSphere)
+    if (this.bearing.hidden) return
+    // Camera-space X and Y keep the correct bearing even after the world passes behind the pilot.
+    const direction=this.point.copy(target.surface.position).applyMatrix4(this.camera.matrixWorldInverse)
+    let dx=direction.x, dy=-direction.y
+    if (Math.abs(dx)+Math.abs(dy)<.00001) { dx=1; dy=0 }
+    const halfWidth=Math.max(12,this.width*.5-73)
+    const halfHeight=Math.max(12,this.height*.5-Math.min(dy<0 ? 123 : 132,this.height*.32))
+    const scale=Math.min(halfWidth/Math.max(1e-8,Math.abs(dx)),halfHeight/Math.max(1e-8,Math.abs(dy)))
+    this.bearing.style.left=(this.width*.5+dx*scale).toFixed(1)+'px'
+    this.bearing.style.top=(this.height*.5+dy*scale).toFixed(1)+'px'
+    this.bearing.style.setProperty('--bearing',(Math.atan2(dy,dx)+Math.PI/2).toFixed(3)+'rad')
+    const name=target.label.textContent||nav.reference, distance=direction.length()
+    const range=distance.toFixed(distance<.1 ? 3 : distance<10 ? 2 : 1)+' AU'
+    if (this.bearingName.textContent!==name) {
+      this.bearingName.textContent=name
+      this.bearing.setAttribute('aria-label','Face '+name)
+      this.bearing.title='Turn to face '+name
+    }
+    if (this.bearingRange.textContent!==range) this.bearingRange.textContent=range
   }
 
   private render(time: number) {
@@ -456,7 +503,12 @@ export class SpaceView {
     const lightSource = star && this.visuals.get(star.id)
     if (lightSource) this.starlight.position.copy(lightSource.surface.position)
     else this.starlight.position.set(-3, 3, 4)
+    const riftLight=this.visuals.get('ember')?.surface.userData.riftLight
+    riftLight?.update(this.starlight.position,this.visuals.get('pelagos')?.surface.position)
     this.navigation.update(dt, state?.bodies ?? [], id => this.visuals.get(id)?.surface.position)
+    if (this.navigation.dragMode==='fly' && !this.navigation.destination) {
+      riftLight?.clearTerrain(this.camera.position,this.controls.target,this.camera.near)
+    }
     this.camera.updateMatrixWorld()
     if (!this.compassRotation.equals(this.camera.quaternion)) {
       this.compassRotation.copy(this.camera.quaternion)
@@ -486,6 +538,7 @@ export class SpaceView {
       item.x = p.x; item.y = p.y; item.inFront = p.z >= -1 && p.z <= 1
     }
     this.layoutLabels(bodies)
+    this.updateBearing()
     const chosen = this.draft ?? bodies.find(b => b.id === this.inspected)
     const visiblePath=chosen && this.visuals.get(chosen.id)?.path.line.visible
     const description=this.draft ? 'Aiming '+this.draft.name : visiblePath ? 'Showing the orbit of '+chosen!.name : 'Select a body to see its orbit'

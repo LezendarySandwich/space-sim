@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-async function openSandbox(page: Page) {
+async function openSandbox(page: Page, path='./') {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => {
@@ -42,7 +42,7 @@ async function openSandbox(page: Page) {
       if ((e.target as Element).closest('#play') && seen.state?.playing) seen.pauseRequested = performance.now()
     }, {capture:true})
   })
-  await page.goto('./')
+  await page.goto(path)
   await expect(page.locator('#run-state')).toHaveText('RUNNING')
   await expect(page.locator('#body-list .body-row')).toHaveCount(3)
   await page.waitForFunction(() => (window.testOrbit.state?.day ?? 0) >= 0.5)
@@ -99,6 +99,79 @@ async function selectedFrame(page: Page) {
       fraction:ring.width/Math.min(stage.width,stage.height) }
   })
 }
+
+test('matched flight holds Ember through fast-forward and rewind, allows thrust and can face it again', async ({page},info) => {
+  await page.setViewportSize({width:1280,height:800})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const errors=await openSandbox(page)
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  await page.locator('#open-system').click()
+  await page.locator('.body-row[data-body="ember"]').click()
+  await page.locator('#body-closeup').click()
+  const label=page.locator('.body-label[data-body="ember"]')
+  const screenPosition=()=>label.evaluate(node=>{const r=node.getBoundingClientRect();return [r.x,r.y]})
+  await expect.poll(()=>page.locator('#zoom-level').textContent()).not.toBe('1.0×')
+  await expect(label).toBeVisible()
+  const closeup=await screenPosition(), reference=page.locator('#reference-toggle')
+  await page.getByRole('button',{name:'Fly spacecraft'}).click()
+  await expect(reference).toHaveAccessibleName('Camera reference, Ember')
+  await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+  const offset=async()=>{const xy=await screenPosition();return Math.hypot(xy[0]-closeup[0],xy[1]-closeup[1])}
+  await expect.poll(offset).toBeLessThan(2)
+  const initial=await current(page), axis=page.locator('#axis-x path'), heading=await axis.getAttribute('d')
+  await page.getByRole('button',{name:'16 times speed'}).click()
+  await expect.poll(async()=>(await current(page)).speed).toBe(16)
+  expect((await current(page)).bodies).toEqual(initial.bodies)
+  await page.getByRole('button',{name:'Play simulation'}).click()
+  await expect.poll(async()=>(await current(page)).day).toBeGreaterThan(initial.day+14)
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  const drift=await offset()
+  expect(drift).toBeLessThan(2)
+  expect(await axis.getAttribute('d')).toBe(heading)
+  await page.getByRole('button',{name:'Rewind to start'}).click()
+  await expect.poll(async()=>(await current(page)).day).toBe(0)
+  await page.getByRole('button',{name:'History',exact:true}).click()
+  await expect.poll(offset).toBeLessThan(2)
+  const paused=await current(page)
+  await page.keyboard.down('d'); await expect.poll(offset).toBeGreaterThan(18); await page.keyboard.up('d')
+  await expect(reference).toHaveAccessibleName('Camera reference, Ember')
+  const start=await pointOnStage(page,.79,.48), end=await pointOnStage(page,.17,.48)
+  for(let i=0;i<2 && !await page.locator('#flight-bearing').isVisible();i++) {
+    await page.mouse.move(start.x,start.y); await page.mouse.down(); await page.mouse.move(end.x,end.y,{steps:4}); await page.mouse.up()
+  }
+  const bearing=page.locator('#flight-bearing')
+  await expect(bearing).toBeInViewport({ratio:1}); await expect(bearing).toHaveAccessibleName('Face Ember')
+  await expect(bearing).toContainText('AU')
+  await saveView(page,info,'rendezvous-bearing')
+  await bearing.click(); await expect(bearing).toBeHidden(); await expect(label).toBeVisible()
+  expect(await current(page)).toEqual(paused)
+  await reference.click(); await page.locator('#reference-list').getByRole('button',{name:'Free camera'}).click()
+  await expect(page.locator('#camera-fly')).toHaveAttribute('aria-pressed','true')
+  await expect(reference).toHaveAccessibleName('Camera reference, Free camera')
+  console.log('Ember matched flight drift at 16× (CSS pixels)',drift)
+  expect(errors).toEqual([])
+})
+
+test('Cinder Rift arrives in manual matched flight with Pelagos over the horizon', async ({page},info) => {
+  await page.setViewportSize({width:1440,height:900})
+  const errors=await openSandbox(page,'./#cinder-rift')
+  await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Ember')
+  await page.locator('[data-speed="0.25"]').click()
+  await expect(page.locator('#view-name')).toHaveText('3D view',{timeout:10000})
+  await expect(page.locator('#run-state')).toHaveText('RUNNING')
+  await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+  await expect(page.locator('.body-label[data-body="pelagos"]')).toBeVisible()
+  await saveView(page,info,'rift-desktop')
+  expect(await page.evaluate(()=>window.testOrbit.pathDraws)).toBe(0)
+  await page.getByRole('button',{name:'Fit system to view'}).click()
+  await page.locator('#view-toggle').click(); await page.locator('#rift-visit').click()
+  await expect(page.locator('#view-name')).toHaveText('Cinder Rift')
+  await page.keyboard.down('a'); await expect(page.locator('#view-name')).toHaveText('3D view'); await page.keyboard.up('a')
+  await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Ember')
+  expect(errors).toEqual([])
+})
 
 test('the opening headland starts a coastal flyby and yields to spacecraft thrust', async ({page},info) => {
   await page.setViewportSize({width:1440,height:900})
@@ -217,9 +290,19 @@ test('launch and rewind directly from the opening spacecraft on desktop and touc
       await expect(page.locator('.body-row')).toHaveCount(4)
       await expect(page.locator('#run-state')).toHaveText('RUNNING')
       await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+      const reference = page.locator('#reference-toggle')
+      for (const name of ['System center','Vega']) {
+        await reference.click()
+        await page.locator('#reference-list').getByRole('button',{name,exact:true}).click()
+        await expect(reference).toHaveAccessibleName('Camera reference, '+name)
+        await expect(page.locator('#camera-fly')).toHaveAttribute('aria-pressed','true')
+      }
+      const heading = await page.locator('#axis-x path').getAttribute('d')
       await page.getByRole('button',{name:'Rewind to start'}).click()
       await expect(page.locator('.body-row')).toHaveCount(3)
       await expect(page.getByRole('button',{name:'Fly spacecraft'})).toHaveAttribute('aria-pressed','true')
+      await expect(reference).toHaveAccessibleName('Camera reference, Free camera')
+      await expect(page.locator('#axis-x path')).toHaveAttribute('d',heading!)
       expect(errors).toEqual([])
     } finally {
       await context.close()
@@ -585,6 +668,35 @@ test('presets, display, follow, accurate edits, and one collision with rewind', 
 
 test.describe('touch controls', () => {
   test.use({ viewport:{width:390,height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true })
+  test('touch pilots can ride Ember, turn away, face it and release the reference',async ({page},info)=>{
+    await page.emulateMedia({reducedMotion:'reduce'})
+    const errors=await openSandbox(page)
+    await page.getByRole('button',{name:'Pause simulation'}).tap()
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    const before=await current(page)
+    await page.locator('#open-system').tap(); await page.locator('.body-row[data-body="ember"]').tap()
+    await page.locator('#inspect-rift').tap()
+    await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Ember')
+    await expect(page.locator('#view-name')).toHaveText('3D view')
+    await expect(page.locator('.body-label[data-body="pelagos"]')).toBeVisible()
+    await saveView(page,info,'rift-touch')
+    await expect(page.locator('#flight-bearing')).toBeHidden()
+    const cdp=await page.context().newCDPSession(page), start=await pointOnStage(page,.84,.48), end=await pointOnStage(page,.17,.49)
+    for(let i=0;i<5 && !await page.locator('#flight-bearing').isVisible();i++) {
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[start]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[end]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(done)))
+    }
+    const bearing=page.locator('#flight-bearing')
+    await expect(bearing).toBeInViewport({ratio:1}); await bearing.tap(); await expect(bearing).toBeHidden()
+    await page.locator('#reference-toggle').tap(); await expect(page.locator('#reference-heading')).toHaveText('Match motion with')
+    await page.locator('#reference-list').getByRole('button',{name:'Free camera'}).tap()
+    await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Free camera')
+    await expect(page.locator('#camera-fly')).toHaveAttribute('aria-pressed','true')
+    expect(await current(page)).toEqual(before)
+    expect(errors).toEqual([])
+  })
   test('the reduced-motion cape overlook holds steady and yields to touch look', async ({page},info) => {
     await page.emulateMedia({reducedMotion:'reduce'})
     const errors = await openSandbox(page)

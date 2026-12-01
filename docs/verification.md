@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Thirteen numerical placement, physics, history and reference-frame tests passed. All eighteen Chromium scenarios passed on the production build and again on the extracted ZIP served under `/space-sim/`. These include the direct coastal flyby, a steady reduced-motion overlook and the full edit, launch, speed, rewind and branch loop on desktop and emulated touch.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Thirteen numerical placement, physics, history and reference-frame tests passed. All 21 browser scenarios passed on the production build and on a fresh ZIP extraction under `/space-sim/`. It includes both surface destinations, matched flight through rewind, reduced-motion overlooks and the edit, launch, speed, rewind and branch loop on desktop and emulated touch.
 
 ## Orbital accuracy
 
@@ -28,7 +28,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 | Add during playback | Pressing in the viewport, dragging, and releasing created a fourth body. The running indicator stayed active. |
 | Launch directly from the ship | In the opening flight, desktop and portrait touch input both chose Add body, dragged through empty sky and received a multi-point worker forecast. Releasing put four bodies into live playback, cleared the arc and kept Fly active. Rewind restored the original three. |
 | Place near the horizon | With the desktop camera 12.8° above the orbital plane, the old upper-screen drag missed completely. A nearby tap landed 24.53 AU from the system center. The new drag showed a height guide and forecast, then launched a fourth planet 2.20 AU from the center. The same tap landed 1.69 AU away. At phone width the camera starts farther back to fit the system. A touch drag and tap landed 5.01 and 3.36 AU from the center. |
-| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 67 ms on the production build and 50 ms on the extracted archive. |
+| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 51 ms on the production build and 51 ms on the extracted archive. |
 | Review time | The live day display showed integers with the ruler hidden. The measured 1× rate stayed within 1.35–2.65 simulated days per second around the two-day target. Opening History paused, kept the endpoints fixed and exposed quarter-day keyboard scrubbing. |
 | Move the camera | Selecting Pelagos as the reference kept it centered while Ember was edited. Close-up filled over 28% of the shorter viewport dimension with the selected planet. Dragging in Pan released the reference, zoom controls changed magnification and Home restored 1× at the system center. Rewinding before the tracked fourth body existed restored the system-center reference. |
 | Aim at maximum zoom | On Earth in the Solar System, zooming beyond 1,600× kept the velocity handle inside the viewport. The edge indicator stayed draggable, displayed a worker forecast and applied the edited velocity. Home returned to 1×. |
@@ -41,7 +41,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 
 ## Flying and first-use checks
 
-Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 137 CSS pixels and Helios by 34 on the production build. The extracted archive measured 137 and 33 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
+Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 139 CSS pixels and Helios by 34 on the production build. The extracted archive measured 97 and 24 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
 
 The browser counted WebGL instanced line draws. None ran during cruise. Selecting Pelagos opened its inspector and started drawing the active body’s arc. Closing the inspector cleared the arc and the draw counter stopped. Dragging the scene then turned the heading, Home restored the system center and Fly returned to free navigation. [Opening scene](media/desktop.png) · [An inspected orbit](media/flight-inspection.webp) · [Aiming a velocity](media/aiming.png)
 
@@ -53,24 +53,30 @@ In the Solar System, Inner planets put the Sun and four rocky worlds in tapping 
 
 The near-horizon mouse and touch launches started 10% down from the top of the viewport. Both displayed the elevation readout and a worker forecast, then released the new body above the orbital plane. The numerical suite also covered a tap directly over each pole of a moving attractor. [Desktop placement](media/placement.webp) · [Phone placement](media/placement-touch.webp)
 
+## Cinder Rift and matched flight
+
+The desktop and phone reached the rift from the opening three-body preset. From the ridge, dark volcanic spires stood to the left of Pelagos and warm fault branches extended toward the ship. On arrival the approach released control with Ember still matched. A strafe moved the foreground ridgeline across the planet, and steering during a second approach took over before arrival. A reduced-motion phone reached the overlook directly. The WebGL observer recorded zero trajectory draws on the desktop approach. [Desktop ridge](media/rift-desktop.webp) · [Phone ridge](media/rift-touch.webp) · [Flight recording](media/rift-flight.webp)
+
+On version 9 at 1280 × 800, switching from Ember’s close-up to Fly let its label drift 41 CSS pixels in a 1.65-second coast at 1×. Repeating that coast with matched flight measured zero pixels. At 16× the label again held its screen position while more than fourteen simulation days elapsed. Rewind held the framing, and strafe changed it. A pointer drag and a touch swipe each brought the off-screen bearing into view. Activating it turned the ship back toward Ember. The paused bodies, velocities and history matched before and after these maneuvers. Selecting the barycenter or a newly launched body kept the camera in Fly. Rewinding before the fourth body existed released that reference with the same heading. [Off-screen bearing](media/rendezvous-bearing.webp)
+
 ## Lantern Cape and rendering performance
 
 On desktop the headland was reachable directly in the opening scene. Clicking it carried the camera down from orbit, across the seaward face of the arch and toward the receiver. Near stacks crossed the cliff face while Helios moved across a different part of the skyline. Thrust restored free flight. Opening the flyby through the inspector cleared its trajectory, and Home restored the barycenter. Paused bodies, velocities, simulation day and history cursor matched before and after the flight. The direct fragment link also opened a fresh running session at the coast. [Watch the 10.5-second flight](media/cape-flight.webp) · [Desktop](media/cape-desktop.webp) · [Visual references](visual-direction.md)
 
 At 390 × 844 the flyby menu fit the viewport. With reduced motion and physics paused, the overlook kept the same heading over successive rendered frames. Zoom worked and a one-finger drag took over the ship. The blank preset hid the coastal destination. [Portrait overlook](media/cape-touch.webp)
 
-The following are median intervals between animation frames in Chromium with the SwiftShader software WebGL renderer. Each sample contains 43 warmed frame intervals in the opening scene with time paused. The turning trial replayed the same small look gesture each frame. Version 8 and this release ran one at a time on the same executor. The phone profile uses touch emulation. Hardware frame rates remain unmeasured. To repeat the measurement, serve the production build and run `CHROMIUM_PATH=/usr/bin/chromium node scripts/measure-flight.mjs http://127.0.0.1:4173/` from the repository root.
+The following are median intervals between animation frames in Chromium with the SwiftShader software WebGL renderer. Each sample contains 43 warmed frame intervals in the opening scene with time paused. The turning trial replayed the same small look gesture each frame. Versions 8 and 9 ran one at a time on the same executor. The phone profile uses touch emulation. Hardware frame rates remain unmeasured. To repeat the measurement, serve the production build and run `CHROMIUM_PATH=/usr/bin/chromium node scripts/measure-flight.mjs http://127.0.0.1:4173/` from the repository root.
 
-| Viewport | Version 8, holding | This release, holding | Version 8, turning | This release, turning |
+| Viewport | Version 8, holding | Version 9, holding | Version 8, turning | Version 9, turning |
 | --- | ---: | ---: | ---: | ---: |
 | 1280 × 800, 1× density | 200 ms | 100 ms | 200 ms | 117 ms |
 | 390 × 844, 2× density | 233 ms | 117 ms | 233 ms | 150 ms |
 
-A second run with the checked-in measurement script recorded median turning intervals of 133 ms at desktop size and 150 ms at phone size.
+The version 10 opening with Cinder Rift measured 100 ms holding and 117 ms turning on desktop, and 117 ms holding and 150 ms turning on the phone profile. The same 43-frame protocol and software renderer were used.
 
-## Hosted verification
+## Hosted verification from version 9
 
-Owner-only version 9 serves product commit `ae0f9ed` from `feat/orbital-sandbox`. During rollout, the new JavaScript URL briefly served the previous HTML shell. A repeat authenticated comparison matched all 26 hosted files with the verified ZIP across 2,953,576 bytes before the hosted walkthrough began. The Site retained one owner, zero groups and zero external visitors. [Play Orbital](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+Owner-only version 9 served product commit `ae0f9ed` from `feat/orbital-sandbox`. During rollout, the new JavaScript URL briefly served the previous HTML shell. A repeat authenticated comparison matched all 26 hosted files with the verified ZIP across 2,953,576 bytes before the hosted walkthrough began. The Site retained one owner, zero groups and zero external visitors. [Play Orbital](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
 
 The desktop and 390 × 844 touch sessions selected Lantern Cape directly on the globe. Both cameras glided with the simulation running, zoomed and returned to manual control on the next thrust or look input. Home restored the barycenter. A separate fresh load of the flyby link opened the running system at the reduced-motion overlook. [Enter the flyby](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#lantern-cape) · [Hosted desktop](media/cape-live-desktop.webp) · [Hosted phone](media/cape-live-touch.webp)
 
@@ -80,8 +86,8 @@ The hosted phone used simultaneous thrust and look, zoom, Home and mute. Both pr
 
 ## Release contents
 
-The static ZIP contains 26 files totaling 2,953,576 bytes before compression and 2,122,270 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
+The static ZIP contains 26 files totaling 2,975,631 bytes before compression and 2,130,334 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
 
-`SHA-256  64bda9609a89a389278540b4c3e56245b7cfdafc187e685f5cf1f3bb72b72de4`
+`SHA-256  c2ba51a45b6e1be340a0b2dd91c31337aaaded5ec49f7cb27d41535d743d9d16`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

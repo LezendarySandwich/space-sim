@@ -5,6 +5,7 @@
 | Placement, launch, and collision cues | Original Web Audio synthesis in `src/audio.ts` | The application synthesizes each cue. No external recordings are used. |
 | Stars and interstellar dust | Original seeded geometry, density field and volumetric shaders | Bundled locally. [Generation and rendering](sky.md) |
 | Lantern Cape | Original modeled basalt, station, receiver, light and coastal water created for Orbital | Local mesh construction and shaders. [Visual references and design](visual-direction.md) |
+| Cinder Rift | Original volcanic chambers, obsidian spires, rockfall and terrain lighting created for Orbital | Generated from local geometry and shaders. [Surface artwork](planetary.md) |
 | Ember relief and Pelagos clouds | NASA’s Scientific Visualization Studio, LRO WAC and LOLA teams, and NASA Goddard / Reto Stöckli | Guide credit and bundled source notes in `docs/licenses/planetary.md`. [Specific sources, authors and adaptations](planetary.md) |
 | Earth’s daytime surface and clouds | NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon | Blue Marble 2002 mosaic. Credit appears in the Guide and the release includes `docs/licenses/earth.md`. [Source and reuse terms](earth.md) |
 | Other planetary surfaces, stellar corona, rings, atmospheric rims, and interface icons | Original procedural art and vector geometry in this repository | Generated or drawn locally |

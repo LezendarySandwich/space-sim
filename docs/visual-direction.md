@@ -1,4 +1,4 @@
-# A destination on Pelagos
+# Finding places by sight
 
 Mobius art director Wesley Martin describes building worlds that read as simple shapes from orbit and reveal more detail as the player approaches. In the studio’s still of Riebeck’s camp, a small warm light sits against a much larger dark rock face. In its Giant’s Deep island footage, nearer terrain moves across the frame faster than the surrounding sky. Those were the visual references for this pass. [Mobius art direction and stills](https://www.mobiusdigitalgames.com/news/our-new-style) · [Official game footage](https://www.mobiusdigitalgames.com/outer-wilds.html)
 
@@ -6,4 +6,6 @@ Mobius designer Loan Verneau describes using recognizable points of interest and
 
 Lantern Cape is original to Orbital. Its geometry includes layered basalt, fractured offshore columns, tidal benches, a survey shelter, a boardwalk, a parabolic receiver and wind-bent grass. The curved waterline follows the sphere. The windows light the nearby ridge and low starlight picks out the strata. Broken wave crests and reflected light gather near the shore. The flyby crosses the seaward side and rises toward the receiver. The player can steer away at any point.
 
-All landmark geometry, practical lights and water effects are generated locally. The game ships its own artwork and uses the published Mobius material as a visual design reference.
+On Ember, the player can spot a fork of amber light among dark spires. Approaching Cinder Rift brings the ship below their skyline. Pelagos rises across the gap at the three-body preset’s opening phase. It is the same simulated planet the player just left, so its apparent size, direction and reflected light change as the worlds move. Lateral thrust shifts the nearby stone across its disc. The second landmark uses the studio’s idea of a sight line that carries the eye to the next destination. [Mobius on exploration](https://www.mobiusdigitalgames.com/news/from-design-to-art-with-love)
+
+All landmark geometry, practical lights, volcanic material and water effects are generated locally. The game ships its own artwork and uses the published Mobius material as a visual design reference.

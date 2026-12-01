@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Body } from './model'
 import { FlightControls } from './flight'
+import { LANDMARKS, type Landmark } from './landmarkFrames'
 
 export type CameraAngle = 'perspective' | 'top'
 export type DragMode = 'fly' | 'orbit' | 'pan'
@@ -71,8 +72,11 @@ export class CameraNavigation {
     if (mode === 'fly') {
       this.flight.endFlyby()
       this.distanceGoal = this.directionGoal = undefined
-      this.reference='free'; this.framing='custom'; this.angle='perspective'
-      if (!this.flight.active) this.flight.enter(this.extent)
+      if (!this.flight.active) {
+        this.flight.enter(this.extent,this.reference!=='free'&&this.reference!=='system')
+        if (this.reference==='system') this.reference='free'
+      }
+      this.framing='custom'; this.angle='perspective'
       this.controls.enabled=false; this.changed(); return
     }
     this.controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
@@ -81,15 +85,17 @@ export class CameraNavigation {
   }
 
   launchFlight(bodies: Body[]) {
+    this.reference='free'
     this.setDragMode('fly')
     this.flight.launch(bodies,this.extent)
   }
 
-  get atCape() { return this.flight.atCape }
+  get destination() { return this.flight.destination }
 
-  visitCape(frame: () => THREE.Matrix4 | undefined) {
+  visit(landmark:Landmark,frame: () => THREE.Matrix4 | undefined) {
     this.setDragMode('fly')
-    this.flight.visitCape(frame, this.reducedMotion.matches)
+    this.reference=LANDMARKS[landmark].body
+    this.flight.visit(landmark,frame,this.reducedMotion.matches)
   }
 
   private leaveFlight() {
@@ -105,6 +111,17 @@ export class CameraNavigation {
     this.framing = 'custom'
     this.controls.zoomToCursor = id === 'free'
     this.changed()
+  }
+
+  chooseReference(id:string) {
+    if (!this.flight.active) { this.setReference(id); return }
+    this.flight.match()
+    this.reference=id
+    this.changed()
+  }
+
+  faceReference() {
+    if (this.flight.active && this.reference!=='free') this.flight.face()
   }
 
   private viewDirection() {
@@ -225,25 +242,29 @@ export class CameraNavigation {
 
   update(dt: number, bodies: Body[], position: (id: string) => THREE.Vector3 | undefined) {
     if (this.held) return
-    if (this.flight.active) { this.flight.update(dt,bodies,position); return }
-    const damping = this.reducedMotion.matches ? 1 : 1 - Math.exp(-7.4 * dt)
     const focused = bodies.find(b => b.id === this.reference)
-    if (!focused && this.reference !== 'system' && this.reference !== 'free') this.setReference('system')
+    if (!focused && this.reference!=='system' && this.reference!=='free') {
+      this.chooseReference(this.flight.active ? 'free' : 'system')
+    }
+    const bodyCenter = focused && position(focused.id)
+    if (bodyCenter) this.center.copy(bodyCenter)
+    else if (this.reference==='system') {
+      let mass=0
+      this.center.set(0,0,0)
+      for (const b of bodies) {
+        const pos=position(b.id)
+        if (pos) { this.center.addScaledVector(pos,b.mass); mass+=b.mass }
+      }
+      if (mass) this.center.divideScalar(mass)
+    }
+    if (this.flight.active) {
+      this.flight.update(dt,bodies,position,this.reference,this.reference==='free' ? undefined : this.center,this.reducedMotion.matches)
+      return
+    }
+    const damping = this.reducedMotion.matches ? 1 : 1 - Math.exp(-7.4 * dt)
     this.controls.minDistance = focused ? Math.max(0.025, focused.displayRadius * 1.4) : 0.045
     this.releasePan()
     if (!this.gestureStart && this.reference !== 'free') {
-      this.center.set(0,0,0)
-      if (focused) {
-        const pos = position(focused.id)
-        if (pos) this.center.copy(pos)
-      } else {
-        let mass = 0
-        for (const b of bodies) {
-          const pos = position(b.id)
-          if (pos) { this.center.addScaledVector(pos,b.mass); mass += b.mass }
-        }
-        if (mass) this.center.divideScalar(mass)
-      }
       this.delta.copy(this.center).sub(this.controls.target).multiplyScalar(damping)
       this.controls.target.add(this.delta)
       this.camera.position.add(this.delta)

@@ -4,8 +4,10 @@ import cloudUrl from './assets/pelagos-clouds.webp'
 import moonColorUrl from './assets/lunar-albedo.webp'
 import moonHeightUrl from './assets/lunar-height.webp'
 import type { Body, Kind } from './model'
-import { CAPE_ALONG, CAPE_NORMAL, CAPE_SEAWARD, placeCape } from './capeFrame'
+import { CAPE_ALONG, CAPE_NORMAL, CAPE_SEAWARD, placeLandmark } from './landmarkFrames'
 import { createLanternCape } from './landmark'
+import { createEmberRift } from './emberRift'
+import { lightRift } from './riftLighting'
 
 type SurfaceImage = {
   width: number
@@ -375,7 +377,7 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
   if (kind==='ocean' && body.id!=='earth') {
     const phase={value:0}; group.userData.cloudPhase=phase
     group.add(oceanSurface(paintSurface(kind,base),illuminator,phase,body.id==='pelagos'))
-    if (body.id === 'pelagos') group.add(placeCape(createLanternCape()))
+    if (body.id === 'pelagos') group.add(placeLandmark('cape',createLanternCape()))
   } else {
     const moon=body.id==='ember', earth=body.id==='earth' && kind==='ocean'
     const image=earth || moon ? undefined : paintSurface(kind,base)
@@ -386,6 +388,11 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
       displacementMap:moon?relief:null,displacementScale:moon?.01266:0,displacementBias:moon?-.00633:0,
       emissive:new THREE.Color(color),emissiveIntensity:.003})
     group.add(new THREE.Mesh(new THREE.SphereGeometry(1,moon?144:96,moon?96:64),material))
+    if (moon && material instanceof THREE.MeshStandardMaterial) {
+      const rift=placeLandmark('rift',createEmberRift())
+      group.add(rift)
+      group.userData.riftLight=lightRift(rift,material)
+    }
   }
   group.rotation.z = ringed ? 0.46 : body.id === 'earth' ? THREE.MathUtils.degToRad(23.44) : 0.16
   if (kind === 'star') group.add(corona())
@@ -395,6 +402,7 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
 }
 
 export function disposeCelestialSurface(group: THREE.Group) {
+  group.userData.riftLight?.dispose()
   const maps=new Set<THREE.Texture>(), geometry=new Set<THREE.BufferGeometry>()
   group.traverse(object=>{
     if (object instanceof THREE.Mesh) geometry.add(object.geometry)
