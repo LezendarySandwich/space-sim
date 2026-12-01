@@ -41,9 +41,9 @@ export function createPreset(id: PresetId): Body[] {
   if (id === 'binary') return centerOnBarycenter([star('Sol'), planet('terra', 'Terra', 'ocean', '#62d3cc', 3.0035e-6, 1, 2.36, 0.086)])
   if (id === 'three') {
     const bodies = centerOnBarycenter([
-    star('Helios'),
+    { ...star('Helios'), radius:.061, displayRadius:.061 },
     planet('pelagos', 'Pelagos', 'ocean', '#58d7c7', 0.0012, 1.54, 2.15, 0.122, 0.16),
-    planet('ember', 'Ember', 'rock', '#ea9178', 0.00045, 2.46, -0.58, 0.103, -0.14),
+    planet('ember', 'Ember', 'rock', '#ea9178', 0.00045, .78, 2.16, .064, -.30),
     ])
     // A shared tilt gives the opening orbits a readable separation from the reference grid.
     const tilt = 0.26

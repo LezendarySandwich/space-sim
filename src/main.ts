@@ -67,11 +67,15 @@ el('hide-system').onclick = () => {
 }
 document.querySelector<HTMLButtonElement>('.drawer-shade')!.onclick = () => toggleDrawer(false)
 
+function closeInspector() {
+  el('inspector').hidden=true; inspectId=''; view.inspect('')
+}
+
 function selectBody(id: string, inspect = true) {
   selected = id; view.select(id)
   toggleDrawer(false)
   if (inspect && id) openInspector()
-  else { inspectId = ''; el('inspector').hidden = true }
+  else closeInspector()
   updateBodyList()
 }
 
@@ -110,6 +114,7 @@ function openInspector() {
   const b = state?.bodies.find(body => body.id === selected)
   if (!b) return
   const inspector = el('inspector')
+  view.inspect(selected)
   inspector.hidden = false
   if (inspectId === b.id) { refreshInspector(); return }
   inspectId = b.id
@@ -120,7 +125,7 @@ function openInspector() {
       <div class="form-label">Velocity <small>AU/day</small></div>${fields('velocity')}
       <button class="primary inspect-apply" id="apply-changes" type="submit" disabled>Apply changes</button><p role="status" id="form-error"></p></form>`
   el('inspector-name').textContent = b.name
-  el('inspector-close').onclick = () => { inspector.hidden = true; inspectId = '' }
+  el('inspector-close').onclick = closeInspector
   el('follow-button').onclick = () => { view.setFollow(view.following === selected ? '' : selected); refreshInspector() }
   el('aim-button').onclick = () => beginMode('aim')
   el('body-closeup').onclick = () => flyTo(selected)
@@ -156,7 +161,7 @@ function openInspector() {
 function refreshInspector() {
   if (!inspectId || el('inspector').hidden) return
   const b = state?.bodies.find(body => body.id === inspectId)
-  if (!b) { el('inspector').hidden = true; inspectId = ''; return }
+  if (!b) { closeInspector(); return }
   for (const input of el('inspector').querySelectorAll<HTMLInputElement>('input[data-group]')) {
     if (input.dataset.dirty || document.activeElement === input) continue
     const group = input.dataset.group!
@@ -173,6 +178,7 @@ function endMode() {
   if (drag && stage.hasPointerCapture(drag.id)) stage.releasePointerCapture(drag.id)
   drag = undefined; tap = undefined; mode = 'none'; sequence++
   view.aim()
+  view.inspect(inspectId)
   if (state) el('run-state').querySelector('span')!.textContent = state.playing ? 'RUNNING' : 'PAUSED'
   view.navigation.release(); stage.classList.remove('placing','adding')
   el('mode-banner').hidden = true
@@ -183,14 +189,15 @@ function beginMode(next: 'add' | 'aim') {
   endMode()
   mode = next
   toggleDrawer(false)
-  el('inspector').hidden = true; inspectId = ''
+  closeInspector()
   if (next === 'add') selectBody('', false)
   el('empty-scene').hidden = true
   el('mode-help').textContent = next === 'add' ? (state.bodies.length ? 'Press to place · Drag to aim · Release to launch' : 'Place your star · Drag to set its velocity') : 'Drag the velocity handle or aim anywhere in space'
   el('mode-banner').hidden = false
   stage.classList.add('placing')
   stage.classList.toggle('adding', next === 'add')
-  view.controls.enabled = false
+  view.navigation.hold()
+  if (next === 'aim') view.inspect(selected)
 }
 for (const id of ['add-body','mobile-add','first-body']) el(id).onclick = () => beginMode('add')
 el('cancel-mode').onclick = endMode
@@ -290,7 +297,7 @@ function loadPreset(id: PresetId) {
   el('system-title').textContent = PRESETS[id].title
   el('solar-framing').hidden = id !== 'solar'
   el('scene-hint').hidden = id === 'solar'
-  selectBody('',false); view.fit(PRESETS[id].extent)
+  selectBody('',false); view.fit(PRESETS[id].extent, id === 'three')
   if (id === 'blank') view.navigation.setReference('free')
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-pressed',String(b.dataset.preset === id))
   send({type:'preset',preset:id})
@@ -379,9 +386,13 @@ function syncNavigation() {
     button.onclick = () => { nav.setReference(item.id); panel('reference-panel','reference-toggle',false); el('reference-toggle').focus() }
     list.append(button)
   }
-  for (const mode of ['orbit','pan'] as const) el('camera-' + mode).setAttribute('aria-pressed',String(nav.dragMode === mode))
+  for (const mode of ['fly','orbit','pan'] as const) el('camera-' + mode).setAttribute('aria-pressed',String(nav.dragMode === mode))
   stage.classList.toggle('pan-mode',nav.dragMode === 'pan')
-  el('drag-hint').textContent = nav.dragMode === 'pan' ? 'Drag to pan' : 'Drag to orbit'
+  const flying=nav.dragMode==='fly'
+  stage.classList.toggle('flight-mode',flying)
+  el('flight-stick').hidden=!flying
+  el('drag-hint').textContent = flying ? 'WASD to fly · Drag to look' : nav.dragMode === 'pan' ? 'Drag to pan' : 'Drag to orbit'
+  el('touch-flight-hint').textContent=flying?'Drag to look · ':''
   el('view-name').textContent = nav.angle === 'top' ? 'Top-down' : '3D view'
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view === nav.angle))
   refreshInspector()
@@ -406,14 +417,13 @@ el('relative-trails').onclick = () => {
   view.setBodyRelativeTrails(!view.bodyRelativeTrails)
   el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
 }
-for (const mode of ['orbit','pan'] as const) el('camera-' + mode).onclick = () => { endMode(); view.navigation.setDragMode(mode) }
+for (const mode of ['fly','orbit','pan'] as const) el('camera-' + mode).onclick = () => { endMode(); view.navigation.setDragMode(mode) }
 el('zoom-in').onclick = () => view.zoom(0.72)
 el('zoom-out').onclick = () => view.zoom(1 / 0.72)
-el('fit').onclick = () => { view.fitSystem(); refreshInspector() }
+el('fit').onclick = () => { view.inspect(inspectId); view.fitSystem(); refreshInspector() }
 for (const id of ['frame-all','frame-inner']) el(id).onclick = () => {
   endMode()
-  el('inspector').hidden = true
-  inspectId = ''
+  closeInspector()
   if (id === 'frame-inner') view.fitInnerPlanets()
   else view.fitSystem()
 }
@@ -442,13 +452,13 @@ el('guide-open').onclick = () => guide.showModal()
 el('guide-close').onclick = el('guide-done').onclick = () => guide.close()
 guide.onclick = event => { if (event.target === guide && (event.clientX < guide.getBoundingClientRect().left || event.clientX > guide.getBoundingClientRect().right || event.clientY < guide.getBoundingClientRect().top || event.clientY > guide.getBoundingClientRect().bottom)) guide.close() }
 document.addEventListener('keydown', event => {
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || guide.open) return
-  if (event.key === 'Escape') { panel('reference-panel','reference-toggle',false); endMode(); toggleDrawer(false); el('inspector').hidden = true; inspectId = ''; panel('audio-panel','audio-toggle',false); panel('view-panel','view-toggle',false); return }
+  if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || guide.open) return
+  if (event.key === 'Escape') { panel('reference-panel','reference-toggle',false); endMode(); toggleDrawer(false); closeInspector(); panel('audio-panel','audio-toggle',false); panel('view-panel','view-toggle',false); return }
   if ((event.target as Element).closest('input,textarea,select,[contenteditable=true]')) return
   if (event.code === 'Space' && !(event.target as Element).closest('button')) { event.preventDefault(); playPause() }
-  if (event.key.toLowerCase() === 'a') beginMode('add')
+  if (event.key.toLowerCase() === 'n' || (event.key.toLowerCase() === 'a' && view.navigation.dragMode !== 'fly')) beginMode('add')
   if (event.key === '.') send({type:'step'})
-  if (event.key.toLowerCase() === 'h') view.fitSystem()
+  if (event.key.toLowerCase() === 'h') el('fit').click()
   if (event.key.toLowerCase() === 'f') flyTo(selected || view.following)
   if (event.key === '+' || event.key === '=') { event.preventDefault(); view.zoom(0.72) }
   if (event.key === '-') { event.preventDefault(); view.zoom(1 / 0.72) }

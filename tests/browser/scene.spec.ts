@@ -5,7 +5,7 @@ import type { State, WorkerMessage } from '../../src/model'
 // Observe the public worker boundary without changing application state.
 declare global {
   interface Window {
-    testOrbit: { state?: State; previews: number; lastPreview: number; previewFrame: string; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number }
+    testOrbit: { state?: State; previews: number; lastPreview: number; previewFrame: string; hits: number; oscillators: number; contexts: AudioContext[]; acks: number[]; pauseRequested: number; pathDraws:number }
   }
 }
 
@@ -18,7 +18,9 @@ async function openSandbox(page: Page) {
   })
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   await page.addInitScript(() => {
-    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, previewFrame:'', hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0 }
+    const seen = window.testOrbit = { state: undefined as State | undefined, previews:0, lastPreview:0, previewFrame:'', hits:0, oscillators:0, contexts:[] as AudioContext[], acks:[] as number[], pauseRequested:0, pathDraws:0 }
+    const paths=WebGL2RenderingContext.prototype.drawElementsInstanced
+    WebGL2RenderingContext.prototype.drawElementsInstanced=function(...args) { seen.pathDraws++; return paths.apply(this,args) }
     const RealWorker = window.Worker
     window.Worker = class extends RealWorker {
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -63,9 +65,11 @@ test('desktop opens directly into the running, editable three-body preset', asyn
   await saveView(page, info, 'desktop')
   await expect(page.locator('#space-canvas')).toBeVisible()
   expect(page.workers()).toHaveLength(1)
-  const center = await pointOnStage(page,0.5,0.5)
-  await page.mouse.click(center.x,center.y)
-  await expect(page.locator('#inspector-name')).toHaveText('Helios')
+  await expect(page.getByRole('button',{name:'Fly spacecraft'})).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.desktop-hint')).toContainText('WASD to fly')
+  const pelagos = await pointOnStage(page,.30,.63)
+  await page.mouse.click(pelagos.x,pelagos.y)
+  await expect(page.locator('#inspector-name')).toHaveText('Pelagos')
   expect(errors).toEqual([])
 })
 
@@ -96,9 +100,50 @@ async function selectedFrame(page: Page) {
   })
 }
 
+test('spacecraft thrust produces parallax while inspection alone exposes the continuous orbit', async ({page},info) => {
+  await page.setViewportSize({width:1440,height:900})
+  const errors=await openSandbox(page)
+  await page.getByRole('button',{name:'Pause simulation'}).click()
+  await expect(page.locator('#run-state')).toHaveText('PAUSED')
+  const before=await current(page)
+  const canvas=page.locator('#space-canvas')
+  await expect(canvas).toHaveAttribute('aria-description','Select a body to see its orbit')
+  expect(await page.evaluate(()=>window.testOrbit.pathDraws)).toBe(0)
+  const positions=()=>page.evaluate(()=>Object.fromEntries(['pelagos','sun'].map(id=>{
+    const r=document.querySelector<HTMLElement>('.body-label[data-body="'+id+'"]')!.getBoundingClientRect()
+    return [id,r.x+r.width/2]
+  })))
+  const initial=await positions()
+  const heading=await page.locator('#axis-x path').getAttribute('d')
+  await page.keyboard.down('d'); await page.waitForTimeout(500); await page.keyboard.up('d')
+  await expect.poll(async()=>Math.abs((await positions()).pelagos-initial.pelagos)).toBeGreaterThan(45)
+  const moved=await positions()
+  expect(Math.abs(moved.pelagos-initial.pelagos)).toBeGreaterThan(1.8*Math.abs(moved.sun-initial.sun))
+  expect(await page.locator('#axis-x path').getAttribute('d')).toBe(heading)
+  expect((await current(page)).bodies).toEqual(before.bodies)
+  console.log('Flight strafe (CSS pixels) nearby planet',Math.round(Math.abs(moved.pelagos-initial.pelagos)),'distant star',Math.round(Math.abs(moved.sun-initial.sun)))
+  await page.getByRole('button',{name:'Inspect Pelagos',exact:true}).click()
+  await expect(canvas).toHaveAttribute('aria-description','Showing the orbit of Pelagos')
+  await expect.poll(()=>page.evaluate(()=>window.testOrbit.pathDraws)).toBeGreaterThan(0)
+  await saveView(page,info,'flight-inspection')
+  await page.getByRole('button',{name:'Close inspector'}).click()
+  await expect(canvas).toHaveAttribute('aria-description','Select a body to see its orbit')
+  const draws=await page.evaluate(()=>window.testOrbit.pathDraws); await page.waitForTimeout(230)
+  expect(await page.evaluate(()=>window.testOrbit.pathDraws)).toBe(draws)
+  const look=await pointOnStage(page,.57,.46)
+  await page.mouse.move(look.x,look.y); await page.mouse.down(); await page.mouse.move(look.x+92,look.y-38,{steps:5}); await page.mouse.up()
+  await expect.poll(()=>page.locator('#axis-x path').getAttribute('d')).not.toBe(heading)
+  await page.locator('#fit').click(); await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, System center')
+  await expect(page.getByRole('button',{name:'Orbit camera'})).toHaveAttribute('aria-pressed','true')
+  await page.getByRole('button',{name:'Fly spacecraft'}).click(); await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, Free camera')
+  await page.keyboard.press('n'); await expect(page.locator('#mode-banner')).toBeVisible()
+  await page.keyboard.press('Escape'); expect(errors).toEqual([])
+})
+
 test('Solar System framing reveals the rocky planets and geographic Earth without changing time', async ({page},info) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)
+  await page.locator('#open-system').click()
   const inner = page.getByRole('button',{name:'Inner planets',exact:true})
   await expect(inner).toBeHidden()
   expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('earth-day-')))).toBe(false)
@@ -171,6 +216,7 @@ test('live playback stays calm and opening history freezes the ruler', async ({p
 test('camera references, close-up, pan, zoom and Home work independently of editing', async ({page}, info) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)
+  await page.locator('#open-system').click()
   await page.getByRole('button',{name:'Pause simulation'}).click()
   const reference = page.locator('#reference-toggle')
   await reference.click()
@@ -226,6 +272,10 @@ for (const mobile of [false,true]) test.describe(mobile ? 'phone horizon' : 'des
     hasTouch:mobile, isMobile:mobile, reducedMotion:'reduce'})
   test('launching above the horizon keeps the planet in reach', async ({page},info) => {
     const errors = await openSandbox(page)
+    if (!mobile) await page.locator('#open-system').click()
+    await page.locator('#fit').click()
+    await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, System center')
+    await expect(page.locator('#zoom-level')).toHaveText('1.0×')
     await page.getByRole('button',{name:'Pause simulation'}).click()
     await expect(page.locator('#run-state')).toHaveText('PAUSED')
     const touch = mobile ? await page.context().newCDPSession(page) : undefined
@@ -278,6 +328,7 @@ for (const mobile of [false,true]) test.describe(mobile ? 'phone horizon' : 'des
 test('the Earth velocity handle stays draggable at maximum solar-system magnification', async ({page}) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)
+  await page.locator('#open-system').click()
   await page.getByRole('button',{name:'Solar System',exact:true}).click()
   await page.getByRole('button',{name:'Pause simulation'}).click()
   await page.locator('.body-row[data-body="earth"]').click()
@@ -301,7 +352,11 @@ test('the Earth velocity handle stays draggable at maximum solar-system magnific
 test('aim, add during play, fast-forward, scrub, then take a different path', async ({page},info) => {
   await page.setViewportSize({width:1280,height:800})
   const errors = await openSandbox(page)
+  await page.locator('#open-system').click()
   await page.locator('[data-preset="three"]').click()
+  await expect(page.locator('#camera-fly')).toHaveAttribute('aria-pressed','true')
+  await page.locator('#fit').click()
+  await expect(page.locator('#zoom-level')).toHaveText('1.0×')
   await page.locator('.body-row[data-body="pelagos"]').click()
   const first = await current(page)
   await page.getByRole('button',{name:'Aim velocity',exact:true}).click()
@@ -380,6 +435,7 @@ test('aim, add during play, fast-forward, scrub, then take a different path', as
 test('presets, display, follow, accurate edits, and one collision with rewind', async ({page}) => {
   await page.setViewportSize({width:1160,height:768})
   const errors = await openSandbox(page)
+  await page.locator('#open-system').click()
   await page.getByRole('button',{name:'Two-body',exact:true}).click()
   await expect(page.locator('.body-row')).toHaveCount(2)
   await expect(page.getByRole('button',{name:'Inspect Sol',exact:true})).toBeVisible()
@@ -442,6 +498,28 @@ test('presets, display, follow, accurate edits, and one collision with rewind', 
 
 test.describe('touch controls', () => {
   test.use({ viewport:{width:390,height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true })
+  test('a thumb can thrust and look together in the opening flight',async({page})=>{
+    const errors=await openSandbox(page)
+    await page.getByRole('button',{name:'Pause simulation'}).tap()
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    const initial=await current(page), stick=page.getByRole('group',{name:'Flight thrust pad'})
+    await expect(stick).toBeInViewport({ratio:1})
+    const pad=(await stick.boundingBox())!, px=pad.x+pad.width/2, py=pad.y+pad.height/2
+    const near=page.locator('.body-label[data-body="pelagos"]'), screenX=()=>near.evaluate(n=>n.getBoundingClientRect().x)
+    const x=await screenX(), axis=page.locator('#axis-z path'), heading=await axis.getAttribute('d')
+    const input=await page.context().newCDPSession(page), look=await pointOnStage(page,.63,.41)
+    const thumb={x:px+pad.width*.33,y:py,id:0}
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb]})
+    await expect.poll(async()=>Math.abs(await screenX()-x)).toBeGreaterThan(8)
+    await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thumb,{...look,id:1}]})
+    await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[thumb,{x:look.x+34,y:look.y+18,id:1}]})
+    await expect.poll(()=>axis.getAttribute('d')).not.toBe(heading)
+    await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await expect.poll(()=>stick.evaluate(n=>n.style.getPropertyValue('--stick-x'))).toBe('')
+    expect((await current(page)).bodies).toEqual(initial.bodies)
+    await page.getByRole('button',{name:'Fit system to view'}).tap()
+    await expect(stick).toBeHidden(); expect(errors).toEqual([])
+  })
   test('the Solar System region buttons and planet labels are reachable by touch', async ({page},info) => {
     const errors = await openSandbox(page)
     await page.locator('#open-system').tap()
@@ -562,6 +640,7 @@ test('desktop sound unlocks on a gesture and only discrete actions synthesize ef
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('#volume-value')).toHaveText('54%')
   await page.getByRole('switch',{name:'Mute effects'}).click()
+  await page.locator('#open-system').click()
   await page.getByRole('button',{name:'Blank canvas',exact:true}).click()
   await page.locator('#first-body').click()
   const star = await pointOnStage(page,0.42,0.56)

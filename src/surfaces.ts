@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import earthDayUrl from './assets/earth-day.webp'
+import cloudUrl from './assets/pelagos-clouds.webp'
+import moonColorUrl from './assets/lunar-albedo.webp'
+import moonHeightUrl from './assets/lunar-height.webp'
 import type { Body, Kind } from './model'
 
 type SurfaceImage = {
@@ -83,7 +86,7 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
   const cached = cachedImages.get(key)
   if (cached) return cached
 
-  const width = kind === 'star' || kind === 'ocean' ? 640 : 384
+  const width = kind === 'ocean' ? 1024 : kind === 'star' ? 640 : 384
   const height = width / 2
   const pixels = new Uint8Array(width * height * 4)
   const relief = kind === 'rock' || kind === 'ocean' ? new Uint8Array(width * height) : undefined
@@ -93,7 +96,6 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
   const light = mixColor(base, kind === 'ice' ? 0xb5f9ff : 0xffe8c8, 0.58)
   const deepOcean = mixColor(base, 0x073752, 0.88)
   const shoal = mixColor(base, 0x46a9ac, 0.62)
-  const land = mixColor(base, 0x527451, 0.9)
   const sand = mixColor(base, 0xcab785, 0.9)
   const lonX = new Float64Array(width), lonZ = new Float64Array(width)
   for (let i = 0; i < width; i++) {
@@ -121,19 +123,20 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
           ? mixColor(0xe46421, 0xffb343, brightness / 0.55)
           : mixColor(0xffb343, 0xffffb0, (brightness - 0.55) / 0.45)
       } else if (kind === 'ocean') {
-        const ridges = field(x * 25 + 2 * terrain, y * 25 + seed, z * 25)
-        const coast = terrain + (ridges - 0.5) * 0.09
-        color = mixColor(deepOcean, shoal, 0.12 + 0.88 * smooth(0.41, 0.55, coast))
-        const inland = smooth(0.53, 0.58, coast)
-        const highlands = smooth(0.57, 0.78, coast + (ridges - 0.5) * 0.45)
-        const continent = mixColor(mixColor(sand, land, smooth(0.54, 0.63, coast)), 0xb69f7c, highlands)
-        color = mixColor(color, continent, inland)
-        const curl = noise(x * 3.7, y * 4.2 + seed, z * 3.7) * 7
-        const vapor = field(x * 7.1 + 2 * Math.sin(curl), y * 13 + 2 * Math.cos(curl), z * 7.1 + seed)
-        const wisps = field(x * 31 + 8 * vapor, y * 46 + 9 * terrain, z * 31 + seed)
-        const clouds = smooth(0.49, 0.73, vapor + (wisps - 0.5) * 0.19) * (0.66 + 0.33 * wisps)
-        color = mixColor(color, 0xe7f3f4, Math.max(clouds, smooth(0.91, 0.99, Math.abs(y) + (terrain - 0.5) * 0.09)))
-        elevation = 0.24 + 0.42 * inland * coast + 0.20 * clouds
+        const fold=field(x*4.1+seed+17,y*4.1-5,z*4.1+9)
+        const ridge=field(x*21+fold*4,y*21+seed,z*21-terrain*4)
+        const grain=field(x*97+ridge*3,y*97+7,z*97+seed)
+        const coast=terrain+.22*(fold-.5)+.14*(ridge-.5)+.036*(grain-.5)
+        color=mixColor(0x082948,deepOcean,.42+.50*ridge)
+        color=mixColor(color,shoal,.65*smooth(.48,.552,coast))
+        const inland=smooth(.542,.548,coast)
+        const highlands=smooth(.55,.75,coast+.20*(ridge-.5))
+        const rock=mixColor(0x797259,0xd1bf91,.30+.65*grain)
+        const forest=mixColor(0x293f3b,0x6d7450,.16+.77*fold)
+        const continent=mixColor(mixColor(sand,forest,smooth(.544,.565,coast)),rock,highlands*(.38+.62*ridge))
+        color=mixColor(color,continent,inland)
+        color = mixColor(color,0xc9e6eb,smooth(.93,.995,Math.abs(y)+(terrain-.5)*.12))
+        elevation = .12 + .72 * inland + .12 * highlands
       } else if (kind === 'rock') {
         const dust = field(x * 13 + terrain * 2.5, y * 13 + seed, z * 13)
         elevation = clamp(0.54 + (terrain - 0.5) * 1.9 + (dust - 0.5) * 0.57)
@@ -201,7 +204,9 @@ function starMaterial(map: THREE.Texture) {
       void main() {
         float incidence = max(0.0, dot(normalize(viewDirection), normalize(viewNormal)));
         vec3 limb = mix(vec3(0.95, 0.56, 0.31), vec3(1.04, 1.03, 1.0), sqrt(incidence));
-        gl_FragColor = vec4(texture2D(surfaceMap, surfaceUv).rgb * limb, 1.);
+        vec3 granules = texture2D(surfaceMap,surfaceUv).rgb;
+        vec3 hot = mix(granules, vec3(1.,.89,.66), .60 + .22*incidence);
+        gl_FragColor = vec4(hot * limb * 1.12, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -235,30 +240,78 @@ function corona() {
   return sprite
 }
 
-function atmosphere(kind: Kind, illuminator: THREE.Vector3) {
-  const color = kind === 'ocean' ? 0x79d8ff : kind === 'ice' ? 0x95d9ff : 0xffd2a4
-  const material = new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color(color) }, sunPosition: { value: illuminator } },
-    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
-    vertexShader: `varying vec3 worldPoint; varying vec3 worldNormal;
-      void main() {
-        vec4 world = modelMatrix * vec4(position, 1.);
-        worldPoint = world.xyz; worldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * world;
-      }`,
-    fragmentShader: `uniform vec3 tint; uniform vec3 sunPosition;
-      varying vec3 worldPoint; varying vec3 worldNormal;
-      void main() {
-        vec3 normal = normalize(worldNormal);
-        float edge = abs(dot(normal, normalize(cameraPosition - worldPoint)));
-        float day = smoothstep(-.40, .72, dot(normal, normalize(sunPosition - worldPoint)));
-        gl_FragColor = vec4(tint, (.035 + .55 * day) * smoothstep(.0, .22, edge));
+function loadSurfaceTexture(url: string, color = false) {
+  const map=new THREE.TextureLoader().load(url)
+  map.colorSpace=color ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  map.wrapS=THREE.RepeatWrapping; map.anisotropy=4
+  return map
+}
+
+const litVertex = `uniform vec3 sunPosition;
+  varying vec2 surfaceUv; varying vec3 worldPoint; varying vec3 worldNormal; varying vec3 localPoint; varying vec3 localLight;
+  void main(){
+    vec4 world=modelMatrix*vec4(position,1.); worldPoint=world.xyz; worldNormal=normalize(mat3(modelMatrix)*normal);
+    surfaceUv=uv; localPoint=normalize(position); localLight=(inverse(modelMatrix)*vec4(sunPosition,1.)).xyz-position;
+    gl_Position=projectionMatrix*viewMatrix*world;
+  }`
+const litVaryings = `uniform vec3 sunPosition; varying vec2 surfaceUv; varying vec3 worldPoint;
+  varying vec3 worldNormal; varying vec3 localPoint; varying vec3 localLight;`
+
+function oceanSurface(image: SurfaceImage, sunlight: THREE.Vector3, phase: {value:number}) {
+  const weather=loadSurfaceTexture(cloudUrl)
+  const uniforms={sunPosition:{value:sunlight},surfaceMap:{value:texture(image.pixels,image.width,image.height)},
+    landMap:{value:texture(image.relief!,image.width,image.height,true)},cloudMap:{value:weather},cloudPhase:phase}
+  const ground=new THREE.ShaderMaterial({uniforms,vertexShader:litVertex,fragmentShader:litVaryings+`
+    uniform sampler2D surfaceMap,landMap,cloudMap; uniform float cloudPhase;
+    void main(){
+      vec3 n=normalize(worldNormal), l=normalize(sunPosition-worldPoint), v=normalize(cameraPosition-worldPoint);
+      float nl=dot(n,l), nv=max(dot(n,v),0.), limb=pow(1.-nv,3.1), light=max(0.,nl);
+      vec3 p=normalize(localPoint), sun=normalize(localLight); float pl=dot(p,sun);
+      float rayHeight=-pl+sqrt(max(0.,pl*pl+.030225));
+      vec3 hit=normalize(p+rayHeight*sun);
+      vec2 shadowUv=vec2(atan(hit.z,-hit.x)/6.2831853+cloudPhase,.5+asin(clamp(hit.y,-1.,1.))/3.14159265);
+      float shadow=smoothstep(.12,.79,texture2D(cloudMap,shadowUv).r)*smoothstep(.015,.20,nl);
+      vec3 land=texture2D(surfaceMap,surfaceUv).rgb;
+      float water=1.-smoothstep(.24,.7,texture2D(landMap,surfaceUv).r);
+      vec3 rgb=land*(vec3(.012,.025,.048)+vec3(1.55,1.43,1.31)*pow(light,.73)*(1.-.49*shadow));
+      float glint=pow(max(0.,dot(n,normalize(l+v))),52.)*water*smoothstep(-.02,.12,nl)*(1.-shadow);
+      rgb+=vec3(1.,.76,.47)*glint*.66;
+      rgb+=vec3(.045,.34,.62)*limb*(.10+1.18*smoothstep(-.26,.47,nl));
+      rgb+=vec3(.66,.19,.042)*limb*exp(-abs(nl-.015)*5.5)*.47;
+      gl_FragColor=vec4(rgb,1.);
+      #include <colorspace_fragment>
+    }`})
+  const cloudMaterial=new THREE.ShaderMaterial({uniforms:{sunPosition:{value:sunlight},cloudMap:{value:weather},cloudPhase:phase},
+    vertexShader:litVertex,transparent:true,depthWrite:false,fragmentShader:litVaryings+`
+      uniform sampler2D cloudMap; uniform float cloudPhase;
+      void main(){vec3 n=normalize(worldNormal),l=normalize(sunPosition-worldPoint),v=normalize(cameraPosition-worldPoint);
+        float nl=dot(n,l); vec2 uv=surfaceUv+vec2(cloudPhase,0.); float density=texture2D(cloudMap,uv).r;
+        float alpha=smoothstep(.065,.90,density)*.94; if(alpha<.012)discard;
+        float sun=smoothstep(-.09,.56,nl), relief=clamp(.7+(density-texture2D(cloudMap,uv+vec2(.0015,.0009)).r)*2.4,.44,1.18);
+        vec3 dusk=mix(vec3(.008,.016,.028),vec3(.72,.29,.12),smoothstep(-.21,.08,nl));
+        vec3 rgb=mix(dusk,vec3(1.02,1.05,1.1),sun)*relief;
+        rgb+=vec3(.085,.20,.33)*pow(1.-max(dot(n,v),0.),3.)*sun;
+        gl_FragColor=vec4(rgb,alpha);
         #include <colorspace_fragment>
-      }`,
-  })
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
-  shell.scale.setScalar(kind === 'ocean' ? 1.036 : 1.022)
-  return shell
+      }`})
+  const group=new THREE.Group(), sphere=new THREE.SphereGeometry(1,112,72)
+  group.add(new THREE.Mesh(sphere,ground)); const clouds=new THREE.Mesh(sphere,cloudMaterial); clouds.scale.setScalar(1.015); clouds.renderOrder=1
+  group.add(clouds); return group
+}
+
+function atmosphere(kind: Kind, illuminator: THREE.Vector3) {
+  const color=kind==='gas' ? 0xf2b589 : kind==='ice' ? 0x92dcff : 0x56baff
+  const mat=new THREE.ShaderMaterial({uniforms:{sunPosition:{value:illuminator},tint:{value:new THREE.Color(color)}},
+    transparent:true,depthWrite:false,side:THREE.BackSide,blending:THREE.AdditiveBlending,
+    vertexShader:litVertex,fragmentShader:litVaryings+`uniform vec3 tint;
+      void main(){vec3 n=normalize(worldNormal),l=normalize(sunPosition-worldPoint),v=normalize(cameraPosition-worldPoint);
+        float behind=abs(dot(n,v)),nl=dot(n,l), sunset=exp(-abs(nl-.05)*7.);
+        float air=smoothstep(0.,.32,behind); float lit=smoothstep(-.36,.50,nl);
+        vec3 rgb=mix(tint,vec3(.93,.39,.12),sunset*.60);
+        gl_FragColor=vec4(rgb,air*air*(.044+.97*lit));
+        #include <colorspace_fragment>
+      }`})
+  const shell=new THREE.Mesh(new THREE.SphereGeometry(1,112,72),mat);shell.scale.setScalar(kind==='ocean'?1.055:1.026);shell.renderOrder=2;return shell
 }
 
 function saturnRings() {
@@ -291,19 +344,20 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
   const {kind, color, ringed} = body
   const group = new THREE.Group()
   const base = new THREE.Color(color).getHex(THREE.SRGBColorSpace)
-  // Only the Solar System uses this geographic map. Fictional ocean worlds keep their own terrain.
-  const image = body.id === 'earth' && kind === 'ocean' ? undefined : paintSurface(kind, base)
-  const map = image ? texture(image.pixels, image.width, image.height) : new THREE.TextureLoader().load(earthDayUrl)
-  map.colorSpace = THREE.SRGBColorSpace
-  map.wrapS = THREE.RepeatWrapping
-  const material = kind === 'star' ? starMaterial(map) : new THREE.MeshStandardMaterial({
-    map, roughness: kind === 'ocean' ? 0.77 : 0.94,
-    bumpMap: image?.relief ? texture(image.relief, image.width, image.height, true) : null,
-    bumpScale: kind === 'rock' ? 0.005 : 0.0016,
-    emissive: new THREE.Color(color), emissiveIntensity: 0.026,
-  })
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
-  group.add(sphere)
+  if (kind==='ocean' && body.id!=='earth') {
+    const phase={value:0}; group.userData.cloudPhase=phase
+    group.add(oceanSurface(paintSurface(kind,base),illuminator,phase))
+  } else {
+    const moon=body.id==='ember', earth=body.id==='earth' && kind==='ocean'
+    const image=earth || moon ? undefined : paintSurface(kind,base)
+    const map=image ? texture(image.pixels,image.width,image.height) : loadSurfaceTexture(earth?earthDayUrl:moonColorUrl,true)
+    const relief=moon ? loadSurfaceTexture(moonHeightUrl) : image?.relief ? texture(image.relief,image.width,image.height,true) : null
+    const material=kind==='star' ? starMaterial(map) : new THREE.MeshStandardMaterial({map,color:moon?0xffddc7:0xffffff,
+      roughness:earth?.66:.92,bumpMap:relief,bumpScale:moon?.009:.004,
+      displacementMap:moon?relief:null,displacementScale:moon?.01266:0,displacementBias:moon?-.00633:0,
+      emissive:new THREE.Color(color),emissiveIntensity:.003})
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(1,moon?144:96,moon?96:64),material))
+  }
   group.rotation.z = ringed ? 0.46 : body.id === 'earth' ? THREE.MathUtils.degToRad(23.44) : 0.16
   if (kind === 'star') group.add(corona())
   if (kind === 'ocean' || kind === 'gas' || kind === 'ice') group.add(atmosphere(kind, illuminator))
@@ -312,16 +366,16 @@ export function makeCelestialSurface(body: Body, illuminator: THREE.Vector3): TH
 }
 
 export function disposeCelestialSurface(group: THREE.Group) {
-  group.traverse(object => {
-    if (object instanceof THREE.Mesh) object.geometry.dispose()
+  const maps=new Set<THREE.Texture>(), geometry=new Set<THREE.BufferGeometry>()
+  group.traverse(object=>{
+    if (object instanceof THREE.Mesh) geometry.add(object.geometry)
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return
-    const material = object.material
-    if (material instanceof THREE.ShaderMaterial) material.uniforms.surfaceMap?.value.dispose()
-    else {
-      material.map?.dispose()
-      material.bumpMap?.dispose()
-    }
+    const material=object.material
+    const values=material instanceof THREE.ShaderMaterial ? Object.values(material.uniforms).map(u=>u.value) : Object.values(material)
+    for(const value of values) if(value instanceof THREE.Texture)maps.add(value)
     material.dispose()
   })
+  for(const mesh of geometry)mesh.dispose()
+  for(const map of maps)map.dispose()
   group.clear()
 }

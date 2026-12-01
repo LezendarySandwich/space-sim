@@ -1,6 +1,6 @@
 # Orbital — 3D gravity sandbox
 
-Build an immediately playable Three.js sandbox. Open on a running three-body system. Prioritize direct manipulation, readable paths, and reproducible branching rewind. Keep touch, keyboard, and mouse controls usable.
+Build an immediately playable Three.js sandbox. Open beside a planet in a running three-body system, with independent spacecraft translation and free-look. Give the scene depth through stellar lighting, orbital motion and camera parallax. Show smooth fading paths only while aiming or inspecting. Prioritize responsive controls and reproducible branching rewind. Keep touch, keyboard, and mouse controls usable.
 
 ## Commands
 

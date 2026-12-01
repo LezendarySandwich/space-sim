@@ -7,12 +7,12 @@ export default defineConfig(({isPreview}) => ({
   base: './',
   // Integrate Neptune's 160-year trail at build time so selecting the preset remains immediate.
   define: { __SOLAR_PRESET_TRAILS__: JSON.stringify(isPreview ? {} : warmTrails(createPreset('solar'), Infinity)) },
-  build: { chunkSizeWarningLimit: 650, license: { fileName: 'docs/licenses/dependencies.md' } },
+  build: { rollupOptions: { output: { manualChunks(id) { if (id.includes('/node_modules/three/')) return 'three' } } }, chunkSizeWarningLimit: 650, license: { fileName: 'docs/licenses/dependencies.md' } },
   worker: { format: 'es' },
   plugins: [{
     name: 'bundled-asset-notices',
     generateBundle() {
-      for (const notice of ['sky.md','earth.md']) {
+      for (const notice of ['sky.md','earth.md','planetary.md']) {
         this.emitFile({
           type: 'asset', fileName: 'docs/licenses/' + notice,
           source: readFileSync(new URL('./docs/' + notice, import.meta.url), 'utf8'),

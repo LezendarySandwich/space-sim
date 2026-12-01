@@ -5,7 +5,7 @@ import { CameraNavigation, type CameraAngle } from './navigation'
 import { relativeTrail } from './relativeTrail'
 import { INNER_PLANETS } from './presets'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
-import { createGrid, createSky, createStars, frameSky, OrbitPath } from './visuals'
+import { createGrid, createSky, createStars, OrbitPath } from './visuals'
 
 interface VisibleBody {
   surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
@@ -24,14 +24,14 @@ export class SpaceView {
   private readonly stars = createStars()
   private readonly grid = createGrid()
   private readonly sky = createSky()
-  private readonly starlight = new THREE.PointLight(0xffe4c7, 2.8, 0, 0)
+  private readonly starlight = new THREE.PointLight(0xffdeba, 3.8, 0, 0)
   private placementPlane = new THREE.Plane()
   private readonly path = new OrbitPath(2.5, true)
   private readonly arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xa4f7da)
   private readonly draftMarker = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({color: 0x98f0cb, transparent: true, opacity: 0.6}))
   private readonly elevationGuide = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
-    new THREE.LineDashedMaterial({color:0x9bdabd, transparent:true, opacity:0.72, depthWrite:false}),
+    new THREE.LineBasicMaterial({color:0x92c4b9, transparent:true, opacity:0.43, depthWrite:false}),
   )
   private readonly elevationFoot = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 24),
     new THREE.MeshBasicMaterial({color:0xa8e9cb, transparent:true, opacity:0.76, side:THREE.DoubleSide, depthWrite:false}))
@@ -44,6 +44,8 @@ export class SpaceView {
   private extent = 3.35
   private width = 1
   private height = 1
+  private launchOnReset = false
+  private inspected = ''
   private selected = ''
   private lastTime = performance.now()
   private ray = new THREE.Raycaster()
@@ -77,17 +79,16 @@ export class SpaceView {
     this.velocityHandle.title = 'Drag to aim velocity'
     this.labels.append(this.velocityHandle)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    this.renderer.setClearColor(0, 0)
+    this.renderer.setClearColor(0x050810, 1)
     this.controls = new OrbitControls(this.camera, this.canvas)
     this.navigation = new CameraNavigation(this.camera, this.controls,
       () => this.stage.dispatchEvent(new Event('navigationchange')), document.querySelector<HTMLOutputElement>('#zoom-level')!)
     this.grid.visible = false
     this.world.add(this.sky, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line, this.elevationGuide, this.elevationFoot)
     this.elevationFoot.rotation.x = -Math.PI / 2
-    this.elevationGuide.computeLineDistances()
     this.arrow.visible = this.draftMarker.visible = this.elevationGuide.visible = this.elevationFoot.visible = false
-    this.world.add(new THREE.HemisphereLight(0xc6dafa, 0x171d29, 0.55))
-    const rimLight = new THREE.DirectionalLight(0x8dbffa, 0.52)
+    this.world.add(new THREE.HemisphereLight(0x91b5e3, 0x22192a, 0.115))
+    const rimLight = new THREE.DirectionalLight(0x6599d2, 0.08)
     rimLight.position.set(-3, 1.5, -3)
     this.world.add(rimLight)
     this.stage.dataset.renderer = 'three'
@@ -107,9 +108,9 @@ export class SpaceView {
     this.renderer.setSize(this.width, this.height, false)
   }
 
-  fit(extent = this.extent) {
+  fit(extent = this.extent, launch = false) {
+    this.launchOnReset=launch
     this.extent = extent
-    frameSky(this.sky, this.camera.aspect)
     this.grid.material.uniforms.spacing.value = extent / 5.8
     this.grid.position.y = -extent * 0.115
     this.navigation.home(extent, new THREE.Vector3(), true)
@@ -151,14 +152,15 @@ export class SpaceView {
   }
   refreshTrails(fresh = false) {
     const reference = this.navigation.reference
-    const anchor = this.relativeTrails && this.draft?.id !== reference && this.state?.bodies.find(b => b.id === reference)
+    const anchor = this.relativeTrails && this.draft?.id !== reference && this.inspected !== reference && this.state?.bodies.find(b => b.id === reference)
     const id = anchor ? anchor.id : ''
     if (!fresh && this.trailReference === id) return
     this.trailReference = id
     const history = id ? this.trails[id] ?? [] : []
+    const visibleBody=this.draft?.id || this.inspected
     for (const b of this.state?.bodies ?? []) {
       const item = this.visuals.get(b.id)
-      if (!item) continue
+      if (!item || b.id!==visibleBody) continue
       const path = this.trails[b.id] ?? []
       let points = path
       if (id) points = b.id === id ? [] : relativeTrail(path,history)
@@ -172,16 +174,22 @@ export class SpaceView {
     const star = this.state?.bodies.find(b => b.kind === 'star')
     const light = star && star.id !== id ? new THREE.Vector3(...star.position).sub(new THREE.Vector3(...body.position)).normalize() : undefined
     this.navigation.closeUp(body, light)
+    this.inspect(id)
   }
   select(id: string) { this.selected = id }
+  inspect(id: string) {
+    if(this.inspected===id)return
+    this.inspected=id; this.refreshTrails(true)
+  }
   setGrid(value: boolean) { this.grid.visible = value }
   get velocityScale() {
-    const auPerPixel = this.camera.position.distanceTo(this.controls.target) * 2 * Math.tan(THREE.MathUtils.degToRad(18.5)) / this.height
+    const auPerPixel = this.camera.position.distanceTo(this.controls.target) * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height
     return Math.min(3000, auPerPixel * 5300)
   }
 
   update(state: State) {
-    if (state.reset !== this.state?.reset) this.trails = {}
+    const resetting=state.reset !== this.state?.reset
+    if (resetting) this.trails = {}
     this.state = state
     this.received = performance.now()
     const ids = new Set(state.bodies.map(b => b.id))
@@ -214,6 +222,7 @@ export class SpaceView {
         item.label.setAttribute('aria-label', 'Inspect ' + body.name)
       }
     }
+    if (resetting && this.launchOnReset) { this.launchOnReset=false; this.navigation.launchFlight(state.bodies) }
     if (state.trails) this.trails = state.trails
     this.refreshTrails(Boolean(state.trails))
     for (const hit of state.collisions) this.flash(hit)
@@ -278,8 +287,6 @@ export class SpaceView {
           this.elevationGuide.visible = this.elevationFoot.visible = true
           this.elevationGuide.position.set(body.position[0], referenceHeight, body.position[2])
           this.elevationGuide.scale.y = height
-          this.elevationGuide.material.dashSize = pixel * 5 / Math.abs(height)
-          this.elevationGuide.material.gapSize = pixel * 4 / Math.abs(height)
           this.elevationFoot.position.copy(this.elevationGuide.position)
           this.elevationFoot.scale.setScalar(pixel * 6)
         }
@@ -287,10 +294,7 @@ export class SpaceView {
     } else this.path.line.visible = false
   }
   preview(path: Vec[]) {
-    const pixel = this.controls.getDistance() * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height
-    this.path.line.material.dashSize = pixel * 8
-    this.path.line.material.gapSize = pixel * 5
-    this.path.set(path, '#c1ffe4', path.map((_, i) => 1 - 0.55 * i / path.length))
+    this.path.set(path, '#c9fbe9', path.map((_, i) => .04 + .96 * (1 - i / Math.max(1,path.length-1)) ** .8))
   }
 
   private pixel(point: THREE.Vector3) {
@@ -388,7 +392,8 @@ export class SpaceView {
       const item = this.visuals.get(b.id)!
       const ahead = state?.playing && !this.draft ? Math.min(Math.max(0.045, DT / (DAYS_PER_SECOND * state.speed)), Math.max(0, (performance.now() - this.received) / 1000)) * DAYS_PER_SECOND * state.speed : 0
       item.surface.position.set(b.position[0] + b.velocity[0] * ahead, b.position[1] + b.velocity[1] * ahead, b.position[2] + b.velocity[2] * ahead)
-      item.surface.rotation.y = (state!.day * 0.014) % (Math.PI * 2)
+      item.surface.rotation.y = (state!.day * (b.id==='pelagos' ? .045 : .014)) % (Math.PI * 2)
+      if (item.surface.userData.cloudPhase) item.surface.userData.cloudPhase.value=(state!.day*.0018)%1
     }
     const star = state?.bodies.find(b => b.kind === 'star')
     const lightSource = star && this.visuals.get(star.id)
@@ -408,25 +413,26 @@ export class SpaceView {
         label.setAttribute('y', String(32 - v.y*28))
       }
     }
-    this.sky.position.copy(this.camera.position)
-    this.stars.position.copy(this.camera.position)
     const bodies = state?.bodies ?? []
     const trailAnchor = this.visuals.get(this.trailReference)?.surface.position
     for (const b of bodies) {
       const item = this.visuals.get(b.id)!
       const cameraSpace = this.point.copy(item.surface.position).applyMatrix4(this.camera.matrixWorldInverse)
       item.depth = -cameraSpace.z
-      const unitsPerPx = Math.max(this.camera.near, item.depth) * 2 * Math.tan(THREE.MathUtils.degToRad(18.5)) / this.height
+      const unitsPerPx = Math.max(this.camera.near, item.depth) * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height
       const radius = Math.max(b.displayRadius, unitsPerPx * (b.kind === 'star' ? 13 : 5))
       item.radius = radius / unitsPerPx
       item.surface.scale.setScalar(radius)
-      item.path.line.visible = this.showTrails && item.path.hasPoints
+      item.path.line.visible = this.showTrails && (b.id === this.inspected || b.id === this.draft?.id) && item.path.hasPoints
       if (trailAnchor) item.path.line.position.copy(trailAnchor)
       const p = this.pixel(item.surface.position)
       item.x = p.x; item.y = p.y; item.inFront = p.z >= -1 && p.z <= 1
     }
     this.layoutLabels(bodies)
-    const chosen = this.draft ?? bodies.find(b => b.id === this.selected)
+    const chosen = this.draft ?? bodies.find(b => b.id === this.inspected)
+    const visiblePath=chosen && this.visuals.get(chosen.id)?.path.line.visible
+    const description=this.draft ? 'Aiming '+this.draft.name : visiblePath ? 'Showing the orbit of '+chosen!.name : 'Select a body to see its orbit'
+    if(this.canvas.getAttribute('aria-description')!==description)this.canvas.setAttribute('aria-description',description)
     this.arrow.visible = !!chosen
     this.velocityHandle.hidden = this.selection.hidden = !chosen
     if (chosen) {

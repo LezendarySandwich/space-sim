@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Body } from './model'
+import { FlightControls } from './flight'
 
 export type CameraAngle = 'perspective' | 'top'
-export type DragMode = 'orbit' | 'pan'
+export type DragMode = 'fly' | 'orbit' | 'pan'
 export const OVERVIEW_DIRECTION = new THREE.Vector3(0.08, 0.43, 0.96).normalize()
 export const PORTRAIT_DIRECTION = new THREE.Vector3(0.08, 0.69, 0.95).normalize()
 
@@ -25,9 +26,11 @@ export class CameraNavigation {
   private delta = new THREE.Vector3()
   private lastReadout = ''
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  private readonly flight: FlightControls
 
   constructor(private camera: THREE.PerspectiveCamera, readonly controls: OrbitControls,
     private changed: () => void, private zoomReadout: HTMLOutputElement) {
+    this.flight = new FlightControls(camera,controls.target,controls.domElement as HTMLCanvasElement,document.getElementById('flight-stick')!,zoomReadout)
     controls.enableDamping = !this.reducedMotion.matches
     controls.dampingFactor = 0.12
     controls.minDistance = 0.045
@@ -63,13 +66,33 @@ export class CameraNavigation {
   }
 
   setDragMode(mode: DragMode) {
+    if (this.flight.active && mode !== 'fly') this.leaveFlight()
     this.dragMode = mode
+    if (mode === 'fly') {
+      this.distanceGoal = this.directionGoal = undefined
+      this.reference='free'; this.framing='custom'; this.angle='perspective'
+      if (!this.flight.active) this.flight.enter(this.extent)
+      this.controls.enabled=false; this.changed(); return
+    }
     this.controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
     this.controls.touches.ONE = mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE
     this.changed()
   }
 
+  launchFlight(bodies: Body[]) {
+    this.setDragMode('fly')
+    this.flight.launch(bodies,this.extent)
+  }
+
+  private leaveFlight() {
+    if (!this.flight.active) return
+    this.flight.leave(); this.lastReadout=''; this.controls.enabled=!this.held
+    this.controls.mouseButtons.LEFT=THREE.MOUSE.ROTATE; this.controls.touches.ONE=THREE.TOUCH.ROTATE
+    this.dragMode='orbit'
+  }
+
   setReference(id: string) {
+    this.leaveFlight()
     this.reference = id
     this.framing = 'custom'
     this.controls.zoomToCursor = id === 'free'
@@ -97,6 +120,7 @@ export class CameraNavigation {
   }
 
   innerPlanets(radius: number, anchor: string) {
+    this.leaveFlight()
     this.innerRadius = radius
     this.reference = anchor
     this.framing = 'inner'
@@ -115,7 +139,7 @@ export class CameraNavigation {
     const limit = this.angle === 'top' ? 1 : 2.05
     const homeFactor = Math.min(oldAspect, limit) / Math.min(this.camera.aspect, limit)
     const factor = this.framing === 'inner' ? this.innerDistance() / this.innerDistance(oldAspect) : homeFactor
-    if (this.camera.position.lengthSq() > 0) {
+    if (!this.flight.active && this.camera.position.lengthSq() > 0) {
       this.camera.position.sub(this.controls.target).multiplyScalar(factor).add(this.controls.target)
       if (this.distanceGoal !== undefined) this.distanceGoal *= factor
     }
@@ -123,6 +147,7 @@ export class CameraNavigation {
   }
 
   home(extent: number, center: THREE.Vector3, snap = false) {
+    this.leaveFlight()
     this.framing = 'system'
     this.extent = extent
     this.homeDistance = this.fittedDistance(extent)
@@ -144,6 +169,7 @@ export class CameraNavigation {
   }
 
   setAngle(value: CameraAngle) {
+    this.leaveFlight()
     const previousHome = this.homeDistance
     this.angle = value
     this.homeDistance = this.fittedDistance(this.extent)
@@ -154,12 +180,14 @@ export class CameraNavigation {
   }
 
   zoom(factor: number) {
+    if (this.flight.active) { this.flight.zoom(factor); return }
     this.customFraming()
     this.distanceGoal = THREE.MathUtils.clamp((this.distanceGoal ?? this.controls.getDistance()) * factor,
       this.controls.minDistance, this.controls.maxDistance)
   }
 
   hold() {
+    this.flight.stop(); this.flight.suspended=true
     this.distanceGoal = this.directionGoal = undefined
     this.held = true
     this.controls.enabled = false
@@ -167,7 +195,8 @@ export class CameraNavigation {
 
   release() {
     this.held = false
-    this.controls.enabled = true
+    this.flight.suspended=false
+    this.controls.enabled = !this.flight.active
   }
 
   closeUp(body: Body, lightDirection?: THREE.Vector3) {
@@ -188,6 +217,7 @@ export class CameraNavigation {
 
   update(dt: number, bodies: Body[], position: (id: string) => THREE.Vector3 | undefined) {
     if (this.held) return
+    if (this.flight.active) { this.flight.update(dt,bodies,position); return }
     const damping = this.reducedMotion.matches ? 1 : 1 - Math.exp(-7.4 * dt)
     const focused = bodies.find(b => b.id === this.reference)
     if (!focused && this.reference !== 'system' && this.reference !== 'free') this.setReference('system')

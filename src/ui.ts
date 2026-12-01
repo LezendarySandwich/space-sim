@@ -36,6 +36,7 @@ const paths: Record<string, string> = {
   edit: '<path d="m13.5 5.5 5 5M4 15l-1 6 6-1L20 9a2 2 0 0 0-5-5z"/>',
   vector: '<path d="m5 18 13-13m-6 0h6v6"/><circle cx="5" cy="18" r="2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+  flight: '<path d="m12 3 7 17-7-4-7 4zM12 3v13"/>',
   telescope: '<path d="m3 12 11-7 3 5-11 7zm10-6 4-3 4 6-4 2M11 14l-4 7m6-8 3 8"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2m4 0h.2m4 0h.2M18 9h.2M7 14h10"/>',
@@ -64,10 +65,10 @@ export function buildUI() {
         <div class="popover audio-panel" id="audio-panel" hidden><h2>Sound settings</h2><button id="mute-button" class="switch-row" role="switch" aria-checked="false"><span>Mute effects</span><i class="switch"></i></button><label class="volume-caption" for="volume">Volume <output id="volume-value"></output></label><input type="range" min="0" max="100" id="volume" aria-label="Sound volume"></div></div>
       <span class="action-divider"></span><button class="header-button" id="guide-open">${icon('help')}<span>Guide</span></button></div>
     </header>
-    <main class="workspace"><button class="drawer-shade" aria-label="Close system panel" hidden></button>
+    <main class="workspace rail-hidden"><button class="drawer-shade" aria-label="Close system panel" hidden></button>
       <aside class="sidebar" id="system-panel" aria-label="System panel">
         <section class="library"><div class="section-heading"><h2>System presets</h2><button id="hide-system" class="rail-toggle" title="Hide system panel" aria-label="Hide system panel">${icon('panel',15)}</button></div><div class="preset-grid">${(['three','binary','solar','blank'] as PresetId[]).map(presetCard).join('')}</div></section>
-        <section class="body-section"><div class="section-heading"><h2>System bodies</h2><span class="count" id="body-count">3</span></div><div class="body-list" id="body-list"></div><button id="add-body" class="add-body">${icon('plus',17)}Add body <kbd>A</kbd></button></section>
+        <section class="body-section"><div class="section-heading"><h2>System bodies</h2><span class="count" id="body-count">3</span></div><div class="body-list" id="body-list"></div><button id="add-body" class="add-body">${icon('plus',17)}Add body <kbd>N</kbd></button></section>
         <section class="display-section"><div class="section-heading"><h2>Display</h2>${icon('parameters',16)}</div>${switchRow('trails-switch','trails','Orbit trails')}${switchRow('labels-switch','tag','Body labels')}${switchRow('grid-switch','grid','Reference grid',false)}</section>
       </aside>
       <section id="stage" class="stage" aria-label="Simulation viewport">
@@ -82,13 +83,13 @@ export function buildUI() {
             <div class="popover reference-options" id="reference-panel" hidden><h2>Camera reference</h2><div id="reference-list" role="group" aria-label="Reference points"></div>${switchRow('relative-trails','trails','Body-relative trails')}<button id="reference-closeup" class="reference-closeup" hidden>${icon('lens',15)}View close-up</button></div></div>
           <div class="popover-host"><button id="view-toggle" class="small dark-button" aria-expanded="false" aria-controls="view-panel">${icon('cube',15)}<span id="view-name">3D view</span>${icon('down',12)}</button><div class="popover view-options" id="view-panel" hidden><button data-view="perspective">3D perspective</button><button data-view="top">Top-down</button></div></div></div>
         <div class="camera-dock" role="group" aria-label="Camera controls">
-          <div class="camera-mode" role="group" aria-label="Drag mode"><button id="camera-orbit" aria-label="Orbit camera" aria-pressed="true" title="Drag to orbit">${icon('orbit',17)}<span>Orbit</span></button><button id="camera-pan" aria-label="Pan camera" aria-pressed="false" title="Drag to pan">${icon('hand',16)}<span>Pan</span></button></div>
+          <div class="camera-mode" role="group" aria-label="Camera mode"><button id="camera-fly" aria-label="Fly spacecraft" aria-pressed="false" title="Free flight">${icon('flight',17)}<span>Fly</span></button><button id="camera-orbit" aria-label="Orbit camera" aria-pressed="true" title="Drag to orbit">${icon('orbit',17)}<span>Orbit</span></button><button id="camera-pan" aria-label="Pan camera" aria-pressed="false" title="Drag to pan">${icon('hand',16)}<span>Pan</span></button></div>
           <i class="dock-divider"></i>
           ${iconButton('zoom-out','minus','Zoom out')}<output id="zoom-level" aria-label="Camera zoom">1.0×</output>${iconButton('zoom-in','plus','Zoom in')}
           <i class="dock-divider"></i><button id="fit" class="home-button" aria-label="Fit system to view" title="Home view (H)">${icon('home',16)}<span>Home</span></button>
         </div>
-        <a class="sky-credit" href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">Sky · ESO/S. Brunier</a>
-        <div class="guide-hint" id="scene-hint"><i class="desktop-glyph">${icon('mouse',15)}</i><i class="touch-glyph">${icon('hand',15)}</i><span class="desktop-hint"><span id="drag-hint">Drag to orbit</span> <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint">Tap a body to edit <b>·</b> Pinch to zoom</span></div>
+        <div class="flight-stick" id="flight-stick" role="group" aria-label="Flight thrust pad" hidden><i></i><span>Thrust</span></div>
+        <div class="guide-hint" id="scene-hint"><i class="desktop-glyph">${icon('mouse',15)}</i><i class="touch-glyph">${icon('hand',15)}</i><span class="desktop-hint"><span id="drag-hint">Drag to orbit</span> <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint"><span id="touch-flight-hint"></span>Tap a body to edit <b>·</b> Pinch to zoom</span></div>
         <div class="compass" aria-hidden="true"><svg viewBox="0 0 66 60"><g id="axis-x"><path/><text>X</text></g><g id="axis-y"><path/><text>Y</text></g><g id="axis-z"><path/><text>Z</text></g><circle cx="32" cy="32" r="2.1" fill="#c3d0d9"/></svg></div>
         <button class="mobile-add" id="mobile-add" aria-label="Add body" title="Add body">${icon('plus',18)}<span>Add body</span></button>
         <div class="mode-banner" id="mode-banner" hidden><span id="mode-help"></span><button id="cancel-mode" aria-label="Cancel placement" title="Cancel">${icon('close',15)}</button></div>
@@ -107,10 +108,10 @@ export function buildUI() {
     </section>
     <dialog id="guide"><div class="dialog-heading"><div class="guide-symbol">${icon('orbit',25)}</div>${iconButton('guide-close','close','Close guide')}</div><h2>Sandbox guide</h2>
       <div class="guide-item">${icon('cursor')}<div><h3>Change an orbit</h3><p>Select a body in space or in the list. Drag its velocity handle, or enter exact values in the inspector.</p></div></div>
-      <div class="guide-item">${icon('plus')}<div><h3>Place a planet</h3><p>Choose Add body. Press in the scene to place it, drag to aim, then release to launch. A tap gives it an orbital velocity around the strongest nearby body. Near the horizon, the dashed height guide shows how far above or below the orbital plane you are placing it.</p></div></div>
+      <div class="guide-item">${icon('plus')}<div><h3>Place a planet</h3><p>Choose Add body. Press in the scene to place it, drag to aim, then release to launch. A tap gives it an orbital velocity around the strongest nearby body. Near the horizon, the height guide shows how far above or below the orbital plane you are placing it.</p></div></div>
       <div class="guide-item">${icon('rewind')}<div><h3>Try a different path</h3><p>Open History to pause. Drag the playhead to an earlier moment. Edit a body or place another to branch from that moment.</p></div></div>
-      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>Choose Orbit or Pan, then drag. Scroll, pinch, or use the zoom buttons to move closer. Double-click a planet for a close-up. In the Solar System, Inner planets frames Mercury through Mars. Home fits the whole system.</p></div></div>
-      <div class="guide-item">${icon('trails')}<div><h3>Read a moving reference</h3><p>When you follow a body, its neighbors’ trails and launch previews show motion relative to it. Toggle Body-relative trails in the reference menu to see paths through the whole system. Aiming the reference body itself shows its path through the system.</p></div></div>
-      <div class="shortcuts"><span><kbd>Space</kbd> Play / pause</span><span><kbd>A</kbd> Add body</span><span><kbd>F</kbd> Close-up</span><span><kbd>H</kbd> Home</span></div>
-      <p class="guide-credit">Milky Way panorama by <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a>, adapted under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Earth imagery by <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noreferrer">NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon</a>.</p><button id="guide-done" class="primary">Back to sandbox</button></dialog>`
+      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>In Fly, drag to look. Use WASD to fly, Q and E to descend and rise, and Shift to boost. On touch, steer with one finger while moving the thrust pad with another. Choose Orbit or Pan to move around a reference. Scroll, pinch, or use the zoom buttons to move closer. Double-click a planet for a close-up. In the Solar System, Inner planets frames Mercury through Mars. Home fits the whole system.</p></div></div>
+      <div class="guide-item">${icon('trails')}<div><h3>Read a moving reference</h3><p>Inspect or aim a body to see its fading orbit. When you follow a body, the inspected path and launch preview are relative to it. Toggle Body-relative trails in the reference menu to see paths through the whole system. Aiming the reference body itself shows its path through the system.</p></div></div>
+      <div class="shortcuts"><span><kbd>Space</kbd> Play / pause</span><span><kbd>N</kbd> Add body</span><span><kbd>F</kbd> Close-up</span><span><kbd>H</kbd> Home</span></div>
+      <p class="guide-credit">Earth and cloud imagery by NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon. Lunar terrain by NASA’s Scientific Visualization Studio. <a href="./docs/licenses/planetary.md" target="_blank" rel="noreferrer">Image credits</a></p><button id="guide-done" class="primary">Back to sandbox</button></dialog>`
 }

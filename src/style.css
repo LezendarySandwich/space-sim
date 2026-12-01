@@ -90,7 +90,7 @@ kbd { padding: 1px 5px; border: 1px solid #394b53; border-radius: 4px; color: #a
 .body-label { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #4c606244; border-radius: 5px; padding: 3px 7px; color: #d5dde0; background: #0a1019ce; text-shadow: 0 1px 4px #000; font: 12px/1.2 var(--mono); pointer-events: auto; white-space: nowrap; }
 .body-label::before { content:''; width: 5px; height: 5px; border-radius: 50%; background: var(--body-color); }
 .body-label.chosen { border-color: #8dd8b999; }
-.selection-ring { position: absolute; left: 0; top: 0; border: 1px dashed #b3f7dca8; border-radius: 50%; translate: -50% -50%; }
+.selection-ring { position: absolute; left: 0; top: 0; border: 1px solid #b3f7dc70; border-radius: 50%; translate: -50% -50%; }
 .velocity-handle { position: absolute; top: 0; left: 0; width: 26px; height: 26px; border-radius: 50%; translate: -50% -50%; pointer-events: auto; cursor: grab; touch-action: none; z-index: 2; }
 .velocity-handle::after { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid #c1f9dd; background: #284c40; box-shadow: 0 0 0 3px #17352c80; }
 .velocity-handle:hover { background: #82ddb52a; }
@@ -376,3 +376,26 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .history-panel { margin-bottom: 3px; }
   .timeline { padding: 5px 12px; }
 }
+
+/* Flight HUD leaves the center of the scene clear for free-look and placement. */
+.flight-stick { display:none; position:absolute; z-index:3; left:17px; bottom:78px; width:77px; height:77px; border:1px solid #a7bbb956; border-radius:50%; background:radial-gradient(circle,#14242652,#07111a44 65%,#6b838b26); box-shadow:inset 0 0 0 5px #06101955; touch-action:none; }
+.flight-stick i { position:absolute; left:50%; top:50%; width:30px; height:30px; border-radius:50%; border:1px solid #a4c8c1a6; background:#263e45c2; transform:translate(calc(-50% + var(--stick-x,0px)),calc(-50% + var(--stick-y,0px))); box-shadow:inset 0 1px 5px #ffffff1a; }
+.flight-stick span { position:absolute; bottom:5px; width:100%; text-align:center; color:#c0d0d1; font:9px var(--mono); letter-spacing:.06em; text-transform:uppercase; pointer-events:none; }
+.flight-mode .body-label { background:#080e1677; border-color:transparent; color:#e1e9ef; }
+.flight-mode:not(.placing) #space-canvas { cursor:crosshair; }
+.stage.placing .flight-stick { display:none; }
+@media (min-width:761px) {
+  .rail-hidden .mobile-add { display:flex; right:24px; bottom:22px; min-height:40px; padding:0 16px; background:#e9cda4; border:1px solid #f5dcbb; color:#31271b; font-weight:600; border-radius:9px; }
+  .rail-hidden .compass { bottom:78px; }
+  .rail-hidden .view-tools { width:auto; left:25px; right:24px; }
+}
+@media (pointer:coarse) { .flight-mode:not(.placing) .flight-stick:not([hidden]) { display:block; } }
+@media (max-width:760px) {
+  .camera-dock { left:50%; translate:-50% 0; }
+  .mobile-add { bottom:77px; }
+  .flight-mode .touch-hint { max-width:36ch; }
+  .flight-mode .guide-hint { right:12px; }
+  .compass { bottom:128px; }
+  .mode-banner,.toast { bottom:134px; }
+}
+@media (orientation:landscape) and (max-height:520px) { .flight-stick { width:60px; height:60px; bottom:56px; } .mode-banner,.toast { bottom:57px; } }

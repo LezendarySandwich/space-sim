@@ -7,9 +7,9 @@ The working branch has an owner-only hosted copy. Open it while signed into the 
 1. Download and extract the [static production build](../release/orbital-static.zip).
 2. Upload the extracted contents to your static host's publish directory. Put `index.html` at the entry point and preserve `assets/`, `orbital.svg`, and `docs/licenses/`.
 3. Open the directory URL over HTTPS. A path such as `/space-sim/` works because all bundle and worker URLs are relative. Serve JavaScript with a JavaScript MIME type so the browser can load the module worker.
-4. Confirm the running three-body system and Milky Way appear. Choose Pelagos from the camera reference menu, zoom in and press Home. Open History to pause, then single-step. The day counter should advance by 0.25.
-5. Load Solar System. The outer planets should open with long orbit trails. Choose Inner planets, tap Earth, and select Close-up to check the geographic surface. Whole system should return to 1×.
-6. In the three-body view, orbit nearly level with the planets. Choose Add body and hold in the upper sky. A dashed height guide and elevation should appear. Drag and release to launch.
+4. Open the running three-body system. Hold D to fly sideways, or slide the phone thrust pad, and drag the scene to look. Pelagos should cross the view faster than Helios. Select Pelagos to reveal its fading orbit and close the inspector to clear the view. Try zoom and Home. Open History and single-step. The day counter should advance by 0.25.
+5. Open System and load Solar System. Select Neptune to see its long computed orbit. Choose Inner planets, tap Earth and select Close-up to see the geographic surface. Whole system should return to 1×.
+6. In the three-body view, press Home and orbit nearly level with the planets. Choose Add body and hold in the upper sky. A thin height guide and elevation should appear. Drag and release to launch.
 
 A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching.
 
