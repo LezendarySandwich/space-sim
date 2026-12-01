@@ -49,9 +49,11 @@ In the earlier Solar System overview, only five labels were readable on desktop 
 
 ## Hosted verification
 
-Version 4 publishes working-branch commit `8f75210`. Authenticated HTTP requests returned the exact tested entry page, main JavaScript, worker, stylesheet, sky photograph and sky credit. Those six files totaled 2,309,224 bytes.
+Version 5 publishes working-branch commit `7a4a276`. Authenticated requests returned all 21 release files byte for byte, totaling 3,085,101 bytes. Site access lists one owner, zero groups and zero external visitors.
 
-A fresh desktop Chromium session used the hosted files to aim Pelagos, launch a fourth planet during playback, select 16×, open History, rewind to the start and set a different X velocity of 0.02614 AU/day. The old future ended at day zero after the edit. Single-step advanced to day 0.25. Choosing Pelagos as the new reference and opening Close-up also passed. In the hosted Solar System, Earth’s handle remained visible and draggable past 1,600× zoom, and Home restored 1×. At 390 × 844 CSS pixels, a second session with touch emulation exercised the zoom buttons, Home and mute. The two sessions fetched twelve distinct same-origin resources. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+A fresh desktop Chromium session aimed Pelagos, launched a fourth planet during playback, selected 16×, opened History, rewound, and set a new X velocity of 0.02614 AU/day. The old future ended at day zero, and single-step advanced to day 0.25. In the Solar System, Inner planets exposed all five terrestrial-region labels. Earth’s label opened its inspector and its image loaded. At greater than 1,600×, the velocity handle still accepted a drag. Home returned to 1×.
+
+A second hosted session used touch emulation at 390 × 844. Neptune’s overview label fit entirely on the screen. Tapping Inner planets exposed the Sun, Mercury, Venus, Earth and Mars, and tapping the moving Earth label opened its inspector. Whole system restored 1×. The phone also exercised zoom, Home and mute. The two sessions loaded thirteen distinct same-origin resources without application errors. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
 
 ## Release contents
 
