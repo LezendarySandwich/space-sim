@@ -6,8 +6,12 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 650, license: { fileName: 'docs/licenses/dependencies.md' } },
   worker: { format: 'es' },
   plugins: [{
-    name: 'bundled-font-notices',
+    name: 'bundled-asset-notices',
     generateBundle() {
+      this.emitFile({
+        type: 'asset', fileName: 'docs/licenses/sky.md',
+        source: readFileSync(new URL('./docs/sky.md', import.meta.url), 'utf8'),
+      })
       for (const [filename, source] of [
         ['dm-sans', '@fontsource-variable/dm-sans'],
         ['ibm-plex-mono', '@fontsource/ibm-plex-mono'],

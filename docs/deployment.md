@@ -1,11 +1,13 @@
 # Deploy Orbital
 
+The working branch has an owner-only hosted copy. Open it while signed into the account that owns the project. Future publications use the same address. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+
 ## Use the release archive
 
 1. Download and extract the [static production build](../release/orbital-static.zip).
 2. Upload the extracted contents to your static host's publish directory. Put `index.html` at the entry point and preserve `assets/`, `orbital.svg`, and `docs/licenses/`.
 3. Open the directory URL over HTTPS. A path such as `/space-sim/` works because all bundle and worker URLs are relative. Serve JavaScript with a JavaScript MIME type so the browser can load the module worker.
-4. Confirm the running three-body system appears, then pause and single-step. The day counter should advance by 0.25.
+4. Confirm the running three-body system and Milky Way appear. Choose Pelagos from the camera reference menu, zoom in and press Home. Open History to pause, then single-step. The day counter should advance by 0.25.
 
 A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching.
 

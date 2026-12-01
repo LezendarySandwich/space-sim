@@ -36,7 +36,7 @@ export function copyBody(body: Body): Body {
 
 export const G = 0.0002959122082855911 // AU³ / (solar mass × day²)
 export const DT = 0.25 // days per integration step
-export const DAYS_PER_SECOND = 8
+export const DAYS_PER_SECOND = 2
 export const MAX_BODIES = 32
 export const SPEEDS = [0.25, 1, 4, 16] as const
 

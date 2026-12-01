@@ -1,0 +1,201 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { Body } from './model'
+
+export type CameraAngle = 'perspective' | 'top'
+export type DragMode = 'orbit' | 'pan'
+export const OVERVIEW_DIRECTION = new THREE.Vector3(0.08, 0.43, 0.96).normalize()
+export const PORTRAIT_DIRECTION = new THREE.Vector3(0.08, 0.69, 0.95).normalize()
+
+export class CameraNavigation {
+  reference = 'system'
+  angle: CameraAngle = 'perspective'
+  dragMode: DragMode = 'orbit'
+  private extent = 3.35
+  private homeDistance = 1
+  private distanceGoal?: number
+  private directionGoal?: THREE.Vector3
+  private gestureStart?: THREE.Vector3
+  private held = false
+  private center = new THREE.Vector3()
+  private offset = new THREE.Vector3()
+  private delta = new THREE.Vector3()
+  private lastReadout = ''
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+  constructor(private camera: THREE.PerspectiveCamera, readonly controls: OrbitControls,
+    private changed: () => void, private zoomReadout: HTMLOutputElement) {
+    controls.enableDamping = !this.reducedMotion.matches
+    controls.dampingFactor = 0.12
+    controls.minDistance = 0.045
+    controls.maxDistance = 400
+    controls.minPolarAngle = 0.008
+    controls.maxPolarAngle = Math.PI - 0.008
+    controls.rotateSpeed = 0.52
+    controls.zoomSpeed = 0.9
+    controls.screenSpacePanning = true
+    controls.addEventListener('start', () => {
+      this.distanceGoal = this.directionGoal = undefined
+      this.gestureStart = this.controls.target.clone()
+    })
+    controls.addEventListener('end', () => {
+      this.releasePan()
+      this.gestureStart = undefined
+    })
+  }
+
+  private releasePan() {
+    if (!this.gestureStart || this.reference === 'free') return
+    const threshold = this.controls.getDistance() * 0.002
+    if (this.controls.target.distanceToSquared(this.gestureStart) > threshold * threshold) this.setReference('free')
+  }
+
+  setDragMode(mode: DragMode) {
+    this.dragMode = mode
+    this.controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
+    this.controls.touches.ONE = mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE
+    this.changed()
+  }
+
+  setReference(id: string) {
+    this.reference = id
+    this.changed()
+  }
+
+  private viewDirection() {
+    if (this.angle === 'top') return new THREE.Vector3(0, 1, 0.009).normalize()
+    if (this.camera.aspect < 0.85) return PORTRAIT_DIRECTION.clone()
+    return OVERVIEW_DIRECTION.clone()
+  }
+
+  private fittedDistance(extent: number) {
+    const aspect = Math.min(this.camera.aspect, this.angle === 'top' ? 1 : 2.05)
+    const margin = this.camera.aspect < 0.85 ? 1.04 : 1.12
+    return extent * margin / (Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * aspect)
+  }
+
+  resize(oldAspect: number) {
+    const limit = this.angle === 'top' ? 1 : 2.05
+    const factor = Math.min(oldAspect, limit) / Math.min(this.camera.aspect, limit)
+    if (this.camera.position.lengthSq() > 0) {
+      this.camera.position.sub(this.controls.target).multiplyScalar(factor).add(this.controls.target)
+      if (this.distanceGoal !== undefined) this.distanceGoal *= factor
+    }
+    this.homeDistance *= factor
+  }
+
+  home(extent: number, center: THREE.Vector3, snap = false) {
+    this.extent = extent
+    this.homeDistance = this.fittedDistance(extent)
+    this.controls.minDistance = 0.045
+    this.controls.maxDistance = Math.max(400, this.homeDistance * 5)
+    this.camera.far = Math.max(2000, this.controls.maxDistance * 2)
+    this.camera.updateProjectionMatrix()
+    this.reference = 'system'
+    this.distanceGoal = this.homeDistance
+    this.directionGoal = this.viewDirection()
+    if (snap) {
+      this.controls.target.copy(center)
+      this.camera.position.copy(center).addScaledVector(this.directionGoal, this.homeDistance)
+      this.distanceGoal = this.directionGoal = undefined
+      this.controls.update()
+    }
+    this.changed()
+  }
+
+  setAngle(value: CameraAngle) {
+    this.angle = value
+    this.directionGoal = this.viewDirection()
+    if (this.reference === 'system') {
+      this.distanceGoal = this.fittedDistance(this.extent) / Math.max(0.01, this.homeDistance / this.controls.getDistance())
+      this.homeDistance = this.fittedDistance(this.extent)
+    }
+    this.changed()
+  }
+
+  zoom(factor: number) {
+    this.distanceGoal = THREE.MathUtils.clamp((this.distanceGoal ?? this.controls.getDistance()) * factor,
+      this.controls.minDistance, this.controls.maxDistance)
+  }
+
+  hold() {
+    this.distanceGoal = this.directionGoal = undefined
+    this.held = true
+    this.controls.enabled = false
+  }
+
+  release() {
+    this.held = false
+    this.controls.enabled = true
+  }
+
+  closeUp(body: Body, lightDirection?: THREE.Vector3) {
+    this.setReference(body.id)
+    if (lightDirection && this.angle === 'perspective') {
+      // Approach along the illuminated limb. Projecting the current view onto
+      // the terminator chooses the shorter of the two possible camera flights.
+      const tangent = this.camera.position.clone().sub(this.controls.target).projectOnPlane(lightDirection)
+      if (tangent.lengthSq() < 1e-8) {
+        tangent.set(Math.abs(lightDirection.y) > 0.9 ? 1 : 0, Math.abs(lightDirection.y) > 0.9 ? 0 : 1, 0).projectOnPlane(lightDirection)
+      }
+      this.directionGoal = tangent.normalize().multiplyScalar(0.82).addScaledVector(lightDirection, 0.57).normalize()
+    }
+    const radius = body.displayRadius * (body.ringed ? 1.7 : 1)
+    const frame = 0.29 * Math.min(1, this.camera.aspect)
+    this.distanceGoal = Math.max(radius * 2, radius / (frame * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))))
+  }
+
+  update(dt: number, bodies: Body[], position: (id: string) => THREE.Vector3 | undefined) {
+    if (this.held) return
+    const damping = this.reducedMotion.matches ? 1 : 1 - Math.exp(-7.4 * dt)
+    const focused = bodies.find(b => b.id === this.reference)
+    if (!focused && this.reference !== 'system' && this.reference !== 'free') this.setReference('system')
+    this.controls.minDistance = focused ? Math.max(0.025, focused.displayRadius * 1.4) : 0.045
+    this.releasePan()
+    if (!this.gestureStart && this.reference !== 'free') {
+      this.center.set(0,0,0)
+      if (focused) {
+        const pos = position(focused.id)
+        if (pos) this.center.copy(pos)
+      } else {
+        let mass = 0
+        for (const b of bodies) {
+          const pos = position(b.id)
+          if (pos) { this.center.addScaledVector(pos,b.mass); mass += b.mass }
+        }
+        if (mass) this.center.divideScalar(mass)
+      }
+      this.delta.copy(this.center).sub(this.controls.target).multiplyScalar(damping)
+      this.controls.target.add(this.delta)
+      this.camera.position.add(this.delta)
+    }
+
+    if (this.distanceGoal !== undefined || this.directionGoal) {
+      this.offset.copy(this.camera.position).sub(this.controls.target)
+      let distance = Math.max(0.001, this.offset.length())
+      this.offset.normalize()
+      if (this.directionGoal) {
+        // Spherical interpolation keeps the camera at a safe distance during a view change.
+        const rotation = new THREE.Quaternion().setFromUnitVectors(this.offset, this.directionGoal)
+        this.offset.applyQuaternion(new THREE.Quaternion().slerp(rotation, damping))
+        if (this.offset.distanceToSquared(this.directionGoal) < 1e-6) {
+          this.offset.copy(this.directionGoal); this.directionGoal = undefined
+        }
+      }
+      if (this.distanceGoal !== undefined) {
+        distance = Math.exp(THREE.MathUtils.lerp(Math.log(distance), Math.log(this.distanceGoal), damping))
+        if (Math.abs(Math.log(distance / this.distanceGoal)) < 0.002) {
+          distance = this.distanceGoal; this.distanceGoal = undefined
+        }
+      }
+      this.camera.position.copy(this.controls.target).addScaledVector(this.offset, distance)
+    }
+    this.controls.update()
+    const zoom = this.homeDistance / Math.max(this.controls.getDistance(), 0.001)
+    const readout = (zoom < 0.1 ? zoom.toFixed(2) : zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)) + '×'
+    if (readout !== this.lastReadout) {
+      this.zoomReadout.textContent = readout
+      this.lastReadout = readout
+    }
+  }
+}

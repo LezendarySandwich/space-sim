@@ -27,7 +27,10 @@ let pendingSeek: number | undefined
 let seekingIndex: number | undefined
 let seekFrame = 0
 let tap: { id: number; x: number; y: number } | undefined
-interface Drag { id: number; x: number; y: number; body: Body; place: boolean; moved: boolean; start: Vec; original: Vec; handle: boolean; scale: number }
+interface Drag {
+  id: number; x: number; y: number; body: Body; place: boolean; moved: boolean
+  start: Vec; original: Vec; hiddenVelocity: Vec; handle: boolean; scale: number
+}
 let drag: Drag | undefined
 let view: SpaceView
 try {
@@ -54,12 +57,18 @@ function toggleDrawer(open: boolean) {
   document.querySelector<HTMLElement>('.drawer-shade')!.hidden = !open
   el('open-system').setAttribute('aria-expanded', String(open))
 }
-el('open-system').onclick = () => toggleDrawer(!document.querySelector('.drawer-open'))
+el('open-system').onclick = () => {
+  if (matchMedia('(min-width:761px)').matches) document.querySelector('.workspace')!.classList.remove('rail-hidden')
+  else toggleDrawer(!document.querySelector('.drawer-open'))
+}
+el('hide-system').onclick = () => {
+  if (matchMedia('(min-width:761px)').matches) document.querySelector('.workspace')!.classList.add('rail-hidden')
+  else toggleDrawer(false)
+}
 document.querySelector<HTMLButtonElement>('.drawer-shade')!.onclick = () => toggleDrawer(false)
 
 function selectBody(id: string, inspect = true) {
   selected = id; view.select(id)
-  if (view.following && view.following !== id) view.setFollow('')
   toggleDrawer(false)
   if (inspect && id) openInspector()
   else { inspectId = ''; el('inspector').hidden = true }
@@ -105,7 +114,7 @@ function openInspector() {
   if (inspectId === b.id) { refreshInspector(); return }
   inspectId = b.id
   inspector.innerHTML = `<div class="inspect-head"><div class="inspect-title"><i class="inspect-ball ${b.kind}" style="--body-color:${b.color}"></i><div><h2 id="inspector-name"></h2><p>${kindNames[b.kind]}</p></div></div>${iconButton('inspector-close','close','Close inspector')}</div>
-    <div class="inspect-actions"><button class="dark-button" id="aim-button">${icon('vector',14)}Aim velocity</button><button class="dark-button" id="follow-button" aria-pressed="false">${icon('focus',14)}<span>Follow</span></button></div>
+    <div class="inspect-actions"><button class="dark-button" id="aim-button">${icon('vector',14)}Aim velocity</button><button class="dark-button" id="follow-button" aria-pressed="false">${icon('focus',14)}<span>Follow</span></button><button class="dark-button" id="body-closeup" title="View close-up (F)">${icon('lens',14)}Close-up</button></div>
     <form id="exact-form"><label class="form-label" for="body-mass">Mass <small>M☉</small></label><input id="body-mass" type="number" min="0.000000000001" max="10000" step="any" required data-group="mass">
       <div class="form-label">Position <small>AU</small></div>${fields('position')}
       <div class="form-label">Velocity <small>AU/day</small></div>${fields('velocity')}
@@ -114,6 +123,7 @@ function openInspector() {
   el('inspector-close').onclick = () => { inspector.hidden = true; inspectId = '' }
   el('follow-button').onclick = () => { view.setFollow(view.following === selected ? '' : selected); refreshInspector() }
   el('aim-button').onclick = () => beginMode('aim')
+  el('body-closeup').onclick = () => flyTo(selected)
   el('exact-form').oninput = event => {
     const input = event.target as HTMLInputElement
     input.dataset.dirty = 'true'
@@ -164,7 +174,7 @@ function endMode() {
   drag = undefined; tap = undefined; mode = 'none'; sequence++
   view.aim()
   if (state) el('run-state').querySelector('span')!.textContent = state.playing ? 'RUNNING' : 'PAUSED'
-  view.controls.enabled = true; stage.classList.remove('placing','adding')
+  view.navigation.release(); stage.classList.remove('placing','adding')
   el('mode-banner').hidden = true
   el('empty-scene').hidden = state?.bodies.length !== 0
 }
@@ -174,7 +184,7 @@ function beginMode(next: 'add' | 'aim') {
   mode = next
   toggleDrawer(false)
   el('inspector').hidden = true; inspectId = ''
-  if (next === 'add') { selectBody('', false); view.setFollow('') }
+  if (next === 'add') selectBody('', false)
   el('empty-scene').hidden = true
   el('mode-help').textContent = next === 'add' ? (state.bodies.length ? 'Press to place · Drag to aim · Release to launch' : 'Place your star · Drag to set its velocity') : 'Drag the velocity handle or aim anywhere in space'
   el('mode-banner').hidden = false
@@ -200,10 +210,12 @@ function queuePrediction(force = false) {
 }
 function applyPointer(x: number,y: number) {
   if (!drag) return
-  const hit = view.planePoint(x,y,drag.body.position[1])
+  const hit = view.planePoint(x,y)
   if (!hit) return
-  for (const k of [0,2]) {
-    drag.body.velocity[k] = drag.handle ? drag.original[k] + (hit[k] - drag.start[k]) / drag.scale : (hit[k] - drag.body.position[k]) / drag.scale
+  for (const k of [0,1,2]) {
+    drag.body.velocity[k] = drag.handle
+      ? drag.original[k] + (hit[k] - drag.start[k]) / drag.scale
+      : drag.hiddenVelocity[k] + (hit[k] - drag.body.position[k]) / drag.scale
   }
   queuePrediction()
 }
@@ -218,13 +230,17 @@ stage.addEventListener('pointerdown', event => {
   if (mode === 'none' && !handle) { tap = {id:event.pointerId,x:event.clientX,y:event.clientY}; return }
   const place = mode === 'add'
   const existing = state.bodies.find(b => b.id === selected)
-  const hit = view.planePoint(event.clientX,event.clientY,place ? 0 : existing?.position[1] ?? 0)
+  const height = place ? view.controls.target.y : existing?.position[1] ?? 0
+  const normal = view.beginPlacementPlane(height, place ? undefined : existing?.position)
+  const hit = view.planePoint(event.clientX,event.clientY)
   if (!hit || (!place && !existing)) return
   event.preventDefault(); event.stopPropagation()
   const body = place ? makePlanet(serial + 1,hit,state.bodies) : copyBody(existing!)
-  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,body,place,moved:false,start:hit,original:[...body.velocity],handle,scale:view.velocityScale}
+  const normalSpeed = place ? 0 : normal.reduce((sum, n, i) => sum + n * body.velocity[i], 0)
+  const hiddenVelocity: Vec = [normalSpeed * normal[0], normalSpeed * normal[1], normalSpeed * normal[2]]
+  drag = {id:event.pointerId,x:event.clientX,y:event.clientY,body,place,moved:false,start:hit,original:[...body.velocity],hiddenVelocity,handle,scale:view.velocityScale}
   if (!place) send({type:'hold',held:true})
-  view.controls.enabled = false
+  view.navigation.hold()
   stage.setPointerCapture(event.pointerId)
   if (place) audio.play('place')
   if (!handle && !place && mode === 'aim') applyPointer(event.clientX,event.clientY)
@@ -265,16 +281,28 @@ view.velocityHandle.addEventListener('keydown', event => { if (event.key === 'En
 
 function loadPreset(id: PresetId) {
   endMode(); preset = id; serial = 0; awaitingBody = ''; seekingIndex = pendingSeek = undefined
+  setHistory(false)
   el('system-title').textContent = PRESETS[id].title
   selectBody('',false); view.fit(PRESETS[id].extent)
+  if (id === 'blank') view.navigation.setReference('free')
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-pressed',String(b.dataset.preset === id))
   send({type:'preset',preset:id})
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-preset]')) b.onclick = () => loadPreset(b.dataset.preset as PresetId)
-function playPause() { if (state) send({type:'play',playing:!state.playing}) }
+function setHistory(open: boolean) {
+  el('history-panel').hidden = !open
+  el('history-toggle').setAttribute('aria-expanded', String(open))
+  if (open && state?.playing) send({type:'play',playing:false})
+}
+el('history-toggle').onclick = () => setHistory(el('history-panel').hidden)
+function playPause() {
+  if (!state) return
+  if (!state.playing) setHistory(false)
+  send({type:'play',playing:!state.playing})
+}
 el('play').onclick = playPause
 el('step').onclick = () => send({type:'step'})
-el('rewind').onclick = () => { endMode(); send({type:'rewind'}) }
+el('rewind').onclick = () => { endMode(); setHistory(true); send({type:'rewind'}) }
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) b.onclick = () => send({type:'speed',speed:Number(b.dataset.speed)})
 const scrubber = el<HTMLInputElement>('scrubber')
 scrubber.onpointerdown = () => { endMode(); scrubActive = true; send({type:'play',playing:false}) }
@@ -307,8 +335,63 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) b.o
   const value = b.dataset.view as 'perspective' | 'top'
   view.setView(value); el('view-name').textContent = value === 'perspective' ? '3D view' : 'Top-down'; panel('view-panel','view-toggle',false)
 }
-el('zoom-in').onclick = () => view.zoom(0.79)
-el('zoom-out').onclick = () => view.zoom(1.27)
+let navSignature = ''
+function syncNavigation() {
+  const nav = view.navigation
+  const bodies = state?.bodies ?? []
+  const signature = [nav.reference, nav.dragMode, nav.angle, ...bodies.map(b => b.id + b.name + b.color)].join('|')
+  if (signature === navSignature) return
+  navSignature = signature
+  const anchor = bodies.find(b => b.id === nav.reference)
+  const name = anchor?.name ?? (nav.reference === 'free' ? 'Free camera' : 'System center')
+  el('reference-name').textContent = name
+  el('reference-toggle').setAttribute('aria-label','Camera reference, ' + name)
+  el('reference-closeup').hidden = !anchor
+  const options = [{id:'system',name:'System center',color:''}, {id:'free',name:'Free camera',color:''}, ...bodies]
+  const list = el('reference-list')
+  list.replaceChildren()
+  for (const item of options) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('aria-pressed', String(item.id === nav.reference))
+    button.className = 'reference-choice'
+    const mark = document.createElement('i')
+    if (item.color) { mark.className = 'ref-ball'; mark.style.backgroundColor = item.color }
+    else mark.innerHTML = icon(item.id === 'system' ? 'focus' : 'hand',15)
+    button.append(mark, document.createTextNode(item.name))
+    if (item.id === nav.reference) {
+      const selectedMark = document.createElement('i')
+      selectedMark.className = 'reference-check'; selectedMark.innerHTML = icon('check',14); button.append(selectedMark)
+    }
+    button.onclick = () => { nav.setReference(item.id); panel('reference-panel','reference-toggle',false); el('reference-toggle').focus() }
+    list.append(button)
+  }
+  for (const mode of ['orbit','pan'] as const) el('camera-' + mode).setAttribute('aria-pressed',String(nav.dragMode === mode))
+  stage.classList.toggle('pan-mode',nav.dragMode === 'pan')
+  el('drag-hint').textContent = nav.dragMode === 'pan' ? 'Drag to pan' : 'Drag to orbit'
+  el('view-name').textContent = nav.angle === 'top' ? 'Top-down' : '3D view'
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view === nav.angle))
+  refreshInspector()
+}
+function flyTo(id: string) {
+  if (!state?.bodies.some(b => b.id === id)) return
+  endMode()
+  selectBody(id, false)
+  view.closeUp(id)
+  panel('reference-panel','reference-toggle',false)
+}
+stage.addEventListener('navigationchange',syncNavigation)
+stage.addEventListener('dblclick', event => {
+  if (mode !== 'none') return
+  const target = event.target as HTMLElement
+  const id = target.closest<HTMLElement>('.body-label')?.dataset.body ?? (target === view.canvas ? view.pick(event.clientX,event.clientY) : '')
+  if (id) { event.preventDefault(); flyTo(id) }
+})
+el('reference-toggle').onclick = () => panel('reference-panel','reference-toggle',el('reference-panel').hidden)
+el('reference-closeup').onclick = () => flyTo(view.following)
+for (const mode of ['orbit','pan'] as const) el('camera-' + mode).onclick = () => { endMode(); view.navigation.setDragMode(mode) }
+el('zoom-in').onclick = () => view.zoom(0.72)
+el('zoom-out').onclick = () => view.zoom(1 / 0.72)
 el('fit').onclick = () => { view.fitSystem(); refreshInspector() }
 for (const name of ['pointerdown','pointerup','keydown'] as const) window.addEventListener(name, () => audio.unlock(), {capture:true})
 function audioUI() {
@@ -326,6 +409,7 @@ audioUI()
 document.addEventListener('pointerdown', e => {
   const t = e.target as Element
   if (!t.closest('#audio-panel, #audio-toggle')) panel('audio-panel','audio-toggle',false)
+  if (!t.closest('#reference-panel, #reference-toggle')) panel('reference-panel','reference-toggle',false)
   if (!t.closest('#view-panel, #view-toggle')) panel('view-panel','view-toggle',false)
 })
 const guide = el<HTMLDialogElement>('guide')
@@ -335,11 +419,15 @@ el('guide-close').onclick = el('guide-done').onclick = () => guide.close()
 guide.onclick = event => { if (event.target === guide && (event.clientX < guide.getBoundingClientRect().left || event.clientX > guide.getBoundingClientRect().right || event.clientY < guide.getBoundingClientRect().top || event.clientY > guide.getBoundingClientRect().bottom)) guide.close() }
 document.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || guide.open) return
-  if (event.key === 'Escape') { endMode(); toggleDrawer(false); el('inspector').hidden = true; inspectId = ''; panel('audio-panel','audio-toggle',false); panel('view-panel','view-toggle',false); return }
+  if (event.key === 'Escape') { panel('reference-panel','reference-toggle',false); endMode(); toggleDrawer(false); el('inspector').hidden = true; inspectId = ''; panel('audio-panel','audio-toggle',false); panel('view-panel','view-toggle',false); return }
   if ((event.target as Element).closest('input,textarea,select,[contenteditable=true]')) return
   if (event.code === 'Space' && !(event.target as Element).closest('button')) { event.preventDefault(); playPause() }
   if (event.key.toLowerCase() === 'a') beginMode('add')
   if (event.key === '.') send({type:'step'})
+  if (event.key.toLowerCase() === 'h') view.fitSystem()
+  if (event.key.toLowerCase() === 'f') flyTo(selected || view.following)
+  if (event.key === '+' || event.key === '=') { event.preventDefault(); view.zoom(0.72) }
+  if (event.key === '-') { event.preventDefault(); view.zoom(1 / 0.72) }
   if (event.key === '?') guide.showModal()
 })
 document.addEventListener('visibilitychange', () => { if (document.hidden) endMode(); send({type:'visibility',visible:!document.hidden}) })
@@ -371,7 +459,9 @@ function paintState(next: State) {
     lastSpeed = next.speed
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === next.speed))
   }
-  el('day-output').textContent = next.day.toFixed(2)
+  const dayLabel = next.playing ? String(Math.floor(next.day)) : String(Number(next.day.toFixed(2)))
+  if (el('day-output').textContent !== dayLabel) el('day-output').textContent = dayLabel
+  syncNavigation()
   el('range-start').textContent = Math.floor(next.startDay) + ' d'
   el('range-end').textContent = Number(next.endDay.toFixed(2)) + ' d'
   if (seekingIndex !== undefined && !next.playing && next.cursor === Math.max(next.start,Math.min(next.end,seekingIndex))) seekingIndex = undefined

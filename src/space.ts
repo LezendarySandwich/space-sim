@@ -1,22 +1,30 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { DAYS_PER_SECOND, type Body, type Collision, type State, type Vec } from './model'
+import { DAYS_PER_SECOND, DT, type Body, type Collision, type State, type Vec } from './model'
+import { CameraNavigation, type CameraAngle } from './navigation'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
-import { createGrid, createStars, OrbitPath } from './visuals'
+import { createGrid, createSky, createStars, frameSky, OrbitPath } from './visuals'
 
-interface VisibleBody { surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number }
+interface VisibleBody {
+  surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
+  x: number; y: number; depth: number; inFront: boolean
+}
 
 export class SpaceView {
   readonly renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   readonly canvas = this.renderer.domElement
   readonly camera = new THREE.PerspectiveCamera(37, 1, 0.005, 2000)
   readonly controls: OrbitControls
+  readonly navigation: CameraNavigation
   readonly world = new THREE.Scene()
   readonly velocityHandle: HTMLButtonElement
   private labels: HTMLElement
   private readonly stars = createStars()
   private readonly grid = createGrid()
-  private readonly path = new OrbitPath(1.8, true)
+  private readonly sky = createSky()
+  private readonly starlight = new THREE.PointLight(0xffe4c7, 2.8, 0, 0)
+  private placementPlane = new THREE.Plane()
+  private readonly path = new OrbitPath(2.5, true)
   private readonly arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xa4f7da)
   private readonly draftMarker = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({color: 0x98f0cb, transparent: true, opacity: 0.6}))
   private visuals = new Map<string, VisibleBody>()
@@ -26,7 +34,6 @@ export class SpaceView {
   private width = 1
   private height = 1
   private selected = ''
-  private follow = ''
   private lastTime = performance.now()
   private ray = new THREE.Raycaster()
   private selection: HTMLElement
@@ -39,11 +46,11 @@ export class SpaceView {
   private onSelect: (id: string) => void
   showTrails = true
   showLabels = true
-  viewMode: 'perspective' | 'top' = 'perspective'
 
   constructor(readonly stage: HTMLElement, onSelect: (id: string) => void) {
     this.onSelect = onSelect
     this.canvas.id = 'space-canvas'
+    this.canvas.tabIndex = 0
     this.canvas.setAttribute('aria-label', 'Interactive 3D gravity simulation')
     stage.prepend(this.canvas)
     this.labels = document.createElement('div')
@@ -61,21 +68,15 @@ export class SpaceView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.setClearColor(0, 0)
     this.controls = new OrbitControls(this.camera, this.canvas)
-    this.controls.enableDamping = true
-    this.controls.dampingFactor = 0.13
-    this.controls.enablePan = true
-    this.controls.minDistance = 0.08
-    this.controls.maxDistance = 190
-    this.controls.minPolarAngle = 0.008
-    this.controls.maxPolarAngle = Math.PI * 0.46
-    this.controls.rotateSpeed = 0.68
-    this.controls.zoomSpeed = 0.94
-    this.world.add(this.stars, this.grid, this.arrow, this.draftMarker, this.path.line)
+    this.navigation = new CameraNavigation(this.camera, this.controls,
+      () => this.stage.dispatchEvent(new Event('navigationchange')), document.querySelector<HTMLOutputElement>('#zoom-level')!)
+    this.grid.visible = false
+    this.world.add(this.sky, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line)
     this.arrow.visible = this.draftMarker.visible = false
-    this.world.add(new THREE.HemisphereLight(0xd2edff, 0x242232, 1.05))
-    const light = new THREE.DirectionalLight(0xffecd0, 2.45)
-    light.position.set(-4, 5, 4)
-    this.world.add(light)
+    this.world.add(new THREE.HemisphereLight(0xc6dafa, 0x171d29, 0.55))
+    const rimLight = new THREE.DirectionalLight(0x8dbffa, 0.52)
+    rimLight.position.set(-3, 1.5, -3)
+    this.world.add(rimLight)
     this.stage.dataset.renderer = 'three'
     this.resize()
     new ResizeObserver(() => this.resize()).observe(stage)
@@ -88,43 +89,40 @@ export class SpaceView {
     this.width = Math.max(1, this.stage.clientWidth)
     this.height = Math.max(1, this.stage.clientHeight)
     this.camera.aspect = this.width / this.height
-    if (old !== this.camera.aspect && this.camera.position.lengthSq() > 0) {
-      const ratio = Math.min(old, 2.12) / Math.min(this.camera.aspect, 2.12)
-      this.camera.position.sub(this.controls.target).multiplyScalar(ratio).add(this.controls.target)
-    }
+    if (old !== this.camera.aspect) this.navigation.resize(old)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(this.width, this.height, false)
   }
 
-  fit(extent = this.extent, center = new THREE.Vector3()) {
+  fit(extent = this.extent) {
     this.extent = extent
-    this.follow = ''
-    this.controls.target.copy(center)
-    const direction = this.viewMode === 'top' ? new THREE.Vector3(0, 1, 0.01) : new THREE.Vector3(0.08, 0.54, 0.98)
-    const distance = extent * 1.14 / (Math.tan(THREE.MathUtils.degToRad(18.5)) * Math.min(this.camera.aspect, this.viewMode === 'top' ? 1 : 2.12))
-    this.camera.position.copy(center).addScaledVector(direction.normalize(), distance)
+    frameSky(this.sky, this.camera.aspect)
     this.grid.material.uniforms.spacing.value = extent / 5.8
     this.grid.position.y = -extent * 0.115
-    this.controls.update()
+    this.navigation.home(extent, new THREE.Vector3(), true)
   }
 
   fitSystem() {
-    const boxes = new THREE.Box3()
-    for (const b of this.state?.bodies ?? []) boxes.expandByPoint(new THREE.Vector3(...b.position))
-    const center = boxes.isEmpty() ? new THREE.Vector3() : boxes.getCenter(new THREE.Vector3())
-    const radius = Math.max(this.extent, ...(this.state?.bodies ?? []).map(b => center.distanceTo(new THREE.Vector3(...b.position)) + b.displayRadius))
-    this.fit(radius, center)
+    const bodies = this.state?.bodies ?? []
+    const center = new THREE.Vector3()
+    let mass = 0
+    for (const b of bodies) { center.addScaledVector(new THREE.Vector3(...b.position), b.mass); mass += b.mass }
+    if (mass) center.divideScalar(mass)
+    const radius = Math.max(this.extent, ...bodies.map(b => center.distanceTo(new THREE.Vector3(...b.position)) + b.displayRadius))
+    this.navigation.home(radius, center)
   }
 
-  setView(mode: 'perspective' | 'top') { this.viewMode = mode; this.fit(this.extent) }
-  zoom(factor: number) {
-    const offset = this.camera.position.clone().sub(this.controls.target)
-    offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, this.controls.minDistance, this.controls.maxDistance))
-    this.camera.position.copy(this.controls.target).add(offset)
-    this.controls.update()
+  setView(mode: CameraAngle) { this.navigation.setAngle(mode) }
+  zoom(factor: number) { this.navigation.zoom(factor) }
+  setFollow(id: string) { this.navigation.setReference(id || 'free') }
+  get following() { return this.navigation.reference }
+  closeUp(id: string) {
+    const body = this.state?.bodies.find(b => b.id === id)
+    if (!body) return
+    const star = this.state?.bodies.find(b => b.kind === 'star')
+    const light = star && star.id !== id ? new THREE.Vector3(...star.position).sub(new THREE.Vector3(...body.position)).normalize() : undefined
+    this.navigation.closeUp(body, light)
   }
-  setFollow(id: string) { this.follow = id }
-  get following() { return this.follow }
   select(id: string) { this.selected = id }
   setGrid(value: boolean) { this.grid.visible = value }
   get velocityScale() {
@@ -147,7 +145,7 @@ export class SpaceView {
     for (const body of state.bodies) {
       let item = this.visuals.get(body.id)
       if (!item) {
-        const surface = makeCelestialSurface(body.kind, body.color, body.ringed)
+        const surface = makeCelestialSurface(body.kind, body.color, this.starlight.position, body.ringed)
         const label = document.createElement('button')
         label.type = 'button'; label.className = 'body-label'
         label.textContent = body.name; label.dataset.body = body.id
@@ -157,7 +155,7 @@ export class SpaceView {
         this.labels.append(label)
         const path = new OrbitPath()
         this.world.add(surface, path.line)
-        item = { surface, label, path, radius: body.displayRadius }
+        item = { surface, label, path, radius: body.displayRadius, x: 0, y: 0, depth: 0, inFront: false }
         this.visuals.set(body.id, item)
       }
       if (item.label.textContent !== body.name) {
@@ -170,21 +168,33 @@ export class SpaceView {
     for (const hit of state.collisions) this.flash(hit)
   }
 
-  planePoint(clientX: number, clientY: number, height = 0): Vec | null {
+  beginPlacementPlane(height: number, anchor?: Vec) {
+    const direction = this.camera.getWorldDirection(new THREE.Vector3())
+    const origin = anchor ? new THREE.Vector3(...anchor) : this.controls.target.clone().setY(height)
+    if (Math.abs(direction.y) < 0.17) this.placementPlane.setFromNormalAndCoplanarPoint(direction, origin)
+    else this.placementPlane.set(new THREE.Vector3(0, 1, 0), -height)
+    return this.placementPlane.normal.toArray() as Vec
+  }
+
+  planePoint(clientX: number, clientY: number): Vec | null {
     const rect = this.stage.getBoundingClientRect()
     const mouse = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
     this.ray.setFromCamera(mouse, this.camera)
-    const hit = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3())
-    return hit && hit.length() < 400 ? hit.toArray() as Vec : null
+    const hit = this.ray.ray.intersectPlane(this.placementPlane, new THREE.Vector3())
+    return hit && Number.isFinite(hit.lengthSq()) ? hit.toArray() as Vec : null
   }
 
   pick(clientX: number, clientY: number): string {
     const bounds = this.stage.getBoundingClientRect()
-    let best = '', nearest = Infinity
+    let best = '', nearest = Infinity, bestMiss = Infinity
     for (const [id, item] of this.visuals) {
-      const p = this.pixel(item.surface.position)
-      const distance = Math.hypot(clientX - bounds.left - p.x, clientY - bounds.top - p.y)
-      if (distance < Math.max(16, item.radius + 5) && distance < nearest) { best = id; nearest = distance }
+      if (!item.inFront) continue
+      const distance = Math.hypot(clientX - bounds.left - item.x, clientY - bounds.top - item.y)
+      if (distance > Math.max(16, item.radius + 5)) continue
+      const miss = Math.max(0, distance - item.radius)
+      if (miss < bestMiss || (miss === bestMiss && item.depth < nearest)) {
+        best = id; bestMiss = miss; nearest = item.depth
+      }
     }
     return best
   }
@@ -198,8 +208,9 @@ export class SpaceView {
     } else this.path.line.visible = false
   }
   preview(path: Vec[]) {
-    this.path.line.material.dashSize = this.extent * 0.012
-    this.path.line.material.gapSize = this.extent * 0.01
+    const pixel = this.controls.getDistance() * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height
+    this.path.line.material.dashSize = pixel * 8
+    this.path.line.material.gapSize = pixel * 5
     this.path.set(path, '#c1ffe4', path.map((_, i) => 1 - 0.55 * i / path.length))
   }
 
@@ -228,16 +239,15 @@ export class SpaceView {
     const state = this.state
     for (const b of state?.bodies ?? []) {
       const item = this.visuals.get(b.id)!
-      const ahead = state?.playing && !this.draft ? Math.min(0.045, Math.max(0, (performance.now() - this.received) / 1000)) * DAYS_PER_SECOND * state.speed : 0
+      const ahead = state?.playing && !this.draft ? Math.min(Math.max(0.045, DT / (DAYS_PER_SECOND * state.speed)), Math.max(0, (performance.now() - this.received) / 1000)) * DAYS_PER_SECOND * state.speed : 0
       item.surface.position.set(b.position[0] + b.velocity[0] * ahead, b.position[1] + b.velocity[1] * ahead, b.position[2] + b.velocity[2] * ahead)
       item.surface.rotation.y = (state!.day * 0.014) % (Math.PI * 2)
     }
-    const followedBody = this.visuals.get(this.follow)
-    if (followedBody) {
-      const d = followedBody.surface.position.clone().sub(this.controls.target).multiplyScalar(1 - Math.exp(-5.5 * dt))
-      this.controls.target.add(d); this.camera.position.add(d)
-    }
-    this.controls.update()
+    const star = state?.bodies.find(b => b.kind === 'star')
+    const lightSource = star && this.visuals.get(star.id)
+    if (lightSource) this.starlight.position.copy(lightSource.surface.position)
+    else this.starlight.position.set(-3, 3, 4)
+    this.navigation.update(dt, state?.bodies ?? [], id => this.visuals.get(id)?.surface.position)
     this.camera.updateMatrixWorld()
     if (!this.compassRotation.equals(this.camera.quaternion)) {
       this.compassRotation.copy(this.camera.quaternion)
@@ -251,21 +261,33 @@ export class SpaceView {
         label.setAttribute('y', String(32 - v.y*28))
       }
     }
+    this.sky.position.copy(this.camera.position)
     this.stars.position.copy(this.camera.position)
     const labelBoxes: {x:number; y:number; w:number}[] = []
     const bodies = state?.bodies ?? []
     for (const b of bodies) {
       const item = this.visuals.get(b.id)!
-      const unitsPerPx = this.camera.position.distanceTo(item.surface.position) * 2 * Math.tan(THREE.MathUtils.degToRad(18.5)) / this.height
+      const cameraSpace = this.point.copy(item.surface.position).applyMatrix4(this.camera.matrixWorldInverse)
+      item.depth = -cameraSpace.z
+      const unitsPerPx = Math.max(this.camera.near, item.depth) * 2 * Math.tan(THREE.MathUtils.degToRad(18.5)) / this.height
       const radius = Math.max(b.displayRadius, unitsPerPx * (b.kind === 'star' ? 13 : 5))
       item.radius = radius / unitsPerPx
       item.surface.scale.setScalar(radius)
       item.path.line.visible = this.showTrails && item.path.hasPoints
       const p = this.pixel(item.surface.position)
-      const lx = p.x + item.radius * 0.67 + 9, ly = p.y - item.radius * 0.64 - 18
+      item.x = p.x; item.y = p.y; item.inFront = p.z >= -1 && p.z <= 1
+    }
+    for (const b of bodies) {
+      const item = this.visuals.get(b.id)!
+      const lx = item.x + item.radius * 0.67 + 9, ly = item.y - item.radius * 0.64 - 18
       const w = 25 + b.name.length * 7
       const overlaps = labelBoxes.some(q => lx < q.x + q.w && lx + w > q.x && Math.abs(ly - q.y) < 22)
-      item.label.hidden = !this.showLabels || p.z < -1 || p.z > 1 || lx > this.width || ly < 0 || (b.id !== this.selected && overlaps)
+      const blocked = bodies.some(other => {
+        const front = this.visuals.get(other.id)!
+        return front.inFront && front.depth < item.depth &&
+          Math.hypot(front.x - item.x, front.y - item.y) + item.radius * 0.85 < front.radius
+      })
+      item.label.hidden = !this.showLabels || !item.inFront || blocked || lx + w < 0 || lx > this.width || ly < 0 || ly > this.height || (b.id !== this.selected && overlaps)
       if (!item.label.hidden) {
         item.label.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)'
         labelBoxes.push({x:lx, y:ly, w})
@@ -278,7 +300,7 @@ export class SpaceView {
     if (chosen) {
       const origin = this.draft ? new THREE.Vector3(...chosen.position) : this.visuals.get(chosen.id)!.surface.position
       const velocity = new THREE.Vector3(...chosen.velocity)
-      const minimum = Math.max(this.extent * 0.045, chosen.displayRadius * 1.65)
+      const minimum = Math.max(this.controls.getDistance() * 0.018, chosen.displayRadius * 1.65)
       const length = Math.max(minimum, velocity.length() * this.velocityScale)
       const direction = velocity.lengthSq() > 0 ? velocity.normalize() : velocity.set(1, 0, 0)
       this.arrow.position.copy(origin)
@@ -286,6 +308,8 @@ export class SpaceView {
       this.tip.copy(origin).addScaledVector(direction, length)
       const tip = this.pixel(this.tip), base = this.pixel(origin)
       const r = (this.visuals.get(chosen.id)?.radius ?? 12) + 6
+      this.selection.hidden = base.z < -1 || base.z > 1
+      this.velocityHandle.hidden = this.selection.hidden || tip.z < -1 || tip.z > 1
       this.velocityHandle.style.transform = 'translate(' + tip.x + 'px,' + tip.y + 'px)'
       this.selection.style.cssText = 'width:' + r * 2 + 'px;height:' + r * 2 + 'px;transform:translate(' + base.x + 'px,' + base.y + 'px)'
     }

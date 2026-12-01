@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. The clean-install run passed eight physics and history tests. All six browser scenarios passed twice on the production build. All six passed again after extracting the release ZIP and serving it with Python's static HTTP server at `/space-sim/`.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Eight physics and history tests passed. The camera and timeline update has eight Chromium scenarios. The release was checked on the production build and on the extracted ZIP served from a plain static server under `/space-sim/`.
 
 ## Orbital accuracy
 
@@ -22,7 +22,9 @@ The numerical suite also checked collision mass and linear momentum, a fast body
 | Open a fresh profile | The running preset displayed three labeled bodies and their existing paths. The day counter advanced. Clicking the star opened its inspector. |
 | Aim a body | Dragging Pelagos's handle showed a dashed worker-predicted path and speed in AU/day. Releasing changed its velocity and continued playback. |
 | Add during playback | Pressing in the viewport, dragging, and releasing created a fourth body. The running indicator stayed active. |
-| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, pause took 31 and 36 ms from the click to the worker acknowledgement in the repeated clean-build runs. The extracted archive measured 31 ms. |
+| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 51 ms on the production build and 63 ms on the extracted archive. |
+| Review time | The live day display showed integers with the ruler hidden. The measured 1× rate stayed within 1.35–2.65 simulated days per second around the two-day target. Opening History paused, kept the endpoints fixed and exposed quarter-day keyboard scrubbing. |
+| Move the camera | Selecting Pelagos as the reference kept it centered while Ember was edited. Close-up filled over 28% of the shorter viewport dimension with the selected planet. Dragging in Pan released the reference, zoom controls changed magnification and Home restored 1× at the system center. Rewinding before the tracked fourth body existed restored the system-center reference. |
 | Rewind and branch | Scrubbing back removed the fourth body. Scrubbing forward restored the exact original bodies and velocities. Returning to the start and setting Pelagos's X velocity to 0.029125 AU/day replaced the future and produced a different trajectory. |
 | Build from scratch and collide | A blank canvas accepted a star, exact mass and 3D component edits, and a planet at the same location. The merger combined their mass, flashed, displayed their names, and emitted one collision event. Rewind restored the pre-impact mass. |
 | Inspect the other presets | Two-body loaded two bodies. Solar System loaded the Sun and eight planets. Camera follow converged on Neptune. Labels, trails, zoom, fit, and the top-down view responded. |
@@ -30,16 +32,16 @@ The numerical suite also checked collision mass and linear momentum, a fast body
 
 ## First-use and touch checks
 
-The first-use walkthrough ran in fresh browser profiles. On desktop, the viewport hint, body labels, and visible Add body control led into editing and placement. On a phone, the visible Add body button and “Tap a body to edit” hint exposed the same controls. The Guide explained velocity aiming and how to branch the timeline.
+The first-use walkthrough ran in fresh browser profiles. On desktop, the viewport hint, body labels, and visible Add body control led into editing and placement. On a phone, the visible Add body button and “Tap a body to edit” hint exposed the same controls. The phone also showed how to pinch to zoom and identified Orbit, Pan and Home directly on the camera dock. The Guide explained aiming and branching.
 
-At 390 × 844 CSS pixels with a 2× pixel ratio, Chromium touch emulation completed a handle drag, a drag-launch, one-finger camera rotation, two-finger pinch zoom, timeline scrubbing, rewind, alternate placement, and audio adjustment. Additional layout checks kept transport, speed, and audio controls on screen at 320 × 568, 768 × 1024, and 844 × 390. The evidence covers automated walkthroughs and emulated touch.
+At 390 × 844 CSS pixels with a 2× pixel ratio, Chromium touch emulation completed a handle drag, a drag-launch, changing camera reference, touch zoom buttons, one-finger camera rotation, two-finger pinch zoom, opening History, timeline scrubbing, rewind, alternate placement, and audio adjustment. Additional layout checks kept transport, speed, and audio controls on screen at 320 × 568, 768 × 1024, and 844 × 390. The evidence covers automated walkthroughs and emulated touch.
 
-[Desktop opening scene](media/desktop.png) · [Velocity aiming](media/aiming.png) · [Touch opening scene](media/touch.png)
+[Desktop opening scene](media/desktop.png) · [Touch opening scene](media/touch.png) · [Pelagos close-up](media/closeup.webp) · [Velocity aiming](media/aiming.png) · [Paused history](media/history.webp)
 
 ## Release contents
 
-The archive contains 14 files and is 286,886 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
+The archive contains 19 files and is 1,957,037 bytes. Each extracted file matched the tested production directory byte for byte. The browser checks observed one simulation worker on startup, zero application errors, and no third-party HTTP requests.
 
-`SHA-256  5e3be481f99b537b185e9c869163e4e8fa52683739f2472c93899b5ef606b7b4`
+`SHA-256  86cc2d42136ac99eee1594dbb8580e921169e7b1dc0d2a92ad5d924b0b656fdc`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

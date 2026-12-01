@@ -1,3 +1,7 @@
+import threeArt from './assets/preset-three.webp'
+import binaryArt from './assets/preset-binary.webp'
+import solarArt from './assets/preset-solar.webp'
+import blankArt from './assets/preset-blank.webp'
 import { PRESETS } from './presets'
 import { SPEEDS, type PresetId } from './model'
 
@@ -14,6 +18,9 @@ const paths: Record<string, string> = {
   mouse: '<rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 3v6"/>',
   hand: '<path d="M8 13V6a1.5 1.5 0 1 1 3 0v6-8a1.5 1.5 0 1 1 3 0v8-6a1.5 1.5 0 1 1 3 0v7-4a1.5 1.5 0 1 1 3 0v5a8 8 0 0 1-8 8c-3 0-4.3-1.8-6-4l-3-4a1.4 1.4 0 0 1 2-1.9z"/>',
   fit: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="2.3"/>',
+  home: '<path d="m3 11 9-8 9 8M5.5 10v10h5v-6h3v6h5V10"/>',
+  history: '<path d="M3 5v5h5m-5 0a9 9 0 1 1 .8 7M12 7v5l3 2"/>',
+  lens: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5m-13-11h5m-2.5-2.5v5"/>',
   focus: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
   trails: '<path d="M3 18c3-12 6 3 11-8 1.8-4 4-6 7-6M3 13c5-9 6 1 10-5"/>',
   tag: '<path d="M3 4h9l9 9-8 8-10-10z"/><circle cx="7.7" cy="8" r="1"/>',
@@ -37,23 +44,14 @@ export function icon(name: string, size = 18) {
   return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>'
 }
 
-function miniature(id: PresetId) {
-  const grid = '<path d="M10 31 61 4m-47 36 60-32M28 41 83 12M10 16l61 21M21 9l64 21M37 6l49 16" stroke="currentColor" opacity=".14" stroke-width=".65"/>'
-  const ell = (x: number, y: number, rx: number, ry: number, tilt: number, opacity = 1) =>
-    '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" transform="rotate(' + tilt + ' ' + x + ' ' + y + ')" stroke="currentColor" stroke-width=".85" opacity="' + opacity + '" fill="none"/>'
-  const dot = (x: number,y: number,r: number) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="currentColor"/>'
-  let drawing = ''
-  if (id === 'three') drawing = ell(47,23,33,10,-15,.68) + ell(46,22,21,7,16,.8) + dot(46,23,3.7) + dot(22,22,3) + dot(69,15,2.6)
-  if (id === 'binary') drawing = ell(46,23,30,10,-19,.8) + dot(45,23,4.3) + dot(69,13,3) + dot(28,32,1.3)
-  if (id === 'solar') drawing = [9,16,23,31,39].map(r => ell(48,23,r,r*0.32,-12,.65)).join('') + dot(48,23,3.4) + dot(33,23,1.8) + dot(68,12,1.9) + dot(73,29,1.2)
-  if (id === 'blank') drawing = grid + '<path d="M47 17v12m-6-6h12" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 2"/>'
-  return '<svg class="preset-art" aria-hidden="true" viewBox="0 0 96 46">' + drawing + '</svg>'
-}
+const presetArt: Record<PresetId, string> = { three: threeArt, binary: binaryArt, solar: solarArt, blank: blankArt }
 function presetCard(id: PresetId) {
-  return '<button class="preset-card" data-preset="' + id + '" aria-pressed="' + (id === 'three') + '"><span class="preset-check">' + icon('check',9) + '</span>' + miniature(id) + '<span>' + PRESETS[id].name + '</span></button>'
+  return '<button class="preset-card" data-preset="' + id + '" aria-pressed="' + (id === 'three') + '">' +
+    '<img class="preset-art" src="' + presetArt[id] + '" alt="" width="480" height="180">' +
+    '<span class="preset-check">' + icon('check',9) + '</span><span class="preset-name">' + PRESETS[id].name + '</span></button>'
 }
-function switchRow(id: string, glyph: string, name: string) {
-  return '<button type="button" class="switch-row" id="' + id + '" role="switch" aria-checked="true">' + icon(glyph,16) + '<span>' + name + '</span><i class="switch"></i></button>'
+function switchRow(id: string, glyph: string, name: string, checked = true) {
+  return '<button type="button" class="switch-row" id="' + id + '" role="switch" aria-checked="' + checked + '">' + icon(glyph,16) + '<span>' + name + '</span><i class="switch"></i></button>'
 }
 export function iconButton(id: string, glyph: string, label: string, extra = '') {
   return '<button type="button" id="' + id + '" class="icon-button ' + extra + '" aria-label="' + label + '" title="' + label + '">' + icon(glyph) + '</button>'
@@ -68,15 +66,25 @@ export function buildUI() {
     </header>
     <main class="workspace"><button class="drawer-shade" aria-label="Close system panel" hidden></button>
       <aside class="sidebar" id="system-panel" aria-label="System panel">
-        <section class="library"><div class="section-heading"><h2>System presets</h2>${icon('layers',16)}</div><div class="preset-grid">${(['three','binary','solar','blank'] as PresetId[]).map(presetCard).join('')}</div></section>
+        <section class="library"><div class="section-heading"><h2>System presets</h2><button id="hide-system" class="rail-toggle" title="Hide system panel" aria-label="Hide system panel">${icon('panel',15)}</button></div><div class="preset-grid">${(['three','binary','solar','blank'] as PresetId[]).map(presetCard).join('')}</div></section>
         <section class="body-section"><div class="section-heading"><h2>System bodies</h2><span class="count" id="body-count">3</span></div><div class="body-list" id="body-list"></div><button id="add-body" class="add-body">${icon('plus',17)}Add body <kbd>A</kbd></button></section>
-        <section class="display-section"><div class="section-heading"><h2>Display</h2>${icon('parameters',16)}</div>${switchRow('trails-switch','trails','Orbit trails')}${switchRow('labels-switch','tag','Body labels')}${switchRow('grid-switch','grid','Reference grid')}</section>
+        <section class="display-section"><div class="section-heading"><h2>Display</h2>${icon('parameters',16)}</div>${switchRow('trails-switch','trails','Orbit trails')}${switchRow('labels-switch','tag','Body labels')}${switchRow('grid-switch','grid','Reference grid',false)}</section>
       </aside>
       <section id="stage" class="stage" aria-label="Simulation viewport">
         <div class="stage-heading"><div id="run-state" class="state-chip"><i></i><span>RUNNING</span></div><h1 id="system-title">Three-body system</h1></div>
-        <div class="view-tools"><button class="small dark-button mobile-system" id="open-system" aria-expanded="false" aria-controls="system-panel">${icon('panel',15)}System</button><div class="popover-host"><button id="view-toggle" class="small dark-button" aria-expanded="false">${icon('cube',15)}<span id="view-name">3D view</span>${icon('down',12)}</button><div class="popover view-options" id="view-panel" hidden><button data-view="perspective">3D perspective</button><button data-view="top">Top-down</button></div></div></div>
-        <div class="zoom-tools">${iconButton('zoom-in','plus','Zoom in')}${iconButton('zoom-out','minus','Zoom out')}<span></span>${iconButton('fit','fit','Fit system to view')}</div>
-        <div class="guide-hint" id="scene-hint"><i class="desktop-glyph">${icon('mouse',15)}</i><i class="touch-glyph">${icon('hand',15)}</i><span class="desktop-hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint">Tap a body to edit</span></div>
+        <div class="view-tools">
+          <button class="small dark-button mobile-system" id="open-system" aria-expanded="false" aria-controls="system-panel">${icon('panel',15)}System</button>
+          <div class="popover-host reference-host"><button id="reference-toggle" class="small dark-button" aria-expanded="false" aria-controls="reference-panel" aria-label="Camera reference, System center">${icon('focus',16)}<span id="reference-name">System center</span>${icon('down',12)}</button>
+            <div class="popover reference-options" id="reference-panel" hidden><h2>Camera reference</h2><div id="reference-list" role="group" aria-label="Reference points"></div><button id="reference-closeup" class="reference-closeup" hidden>${icon('lens',15)}View close-up</button></div></div>
+          <div class="popover-host"><button id="view-toggle" class="small dark-button" aria-expanded="false" aria-controls="view-panel">${icon('cube',15)}<span id="view-name">3D view</span>${icon('down',12)}</button><div class="popover view-options" id="view-panel" hidden><button data-view="perspective">3D perspective</button><button data-view="top">Top-down</button></div></div></div>
+        <div class="camera-dock" role="group" aria-label="Camera controls">
+          <div class="camera-mode" role="group" aria-label="Drag mode"><button id="camera-orbit" aria-label="Orbit camera" aria-pressed="true" title="Drag to orbit">${icon('orbit',17)}<span>Orbit</span></button><button id="camera-pan" aria-label="Pan camera" aria-pressed="false" title="Drag to pan">${icon('hand',16)}<span>Pan</span></button></div>
+          <i class="dock-divider"></i>
+          ${iconButton('zoom-out','minus','Zoom out')}<output id="zoom-level" aria-label="Camera zoom">1.0×</output>${iconButton('zoom-in','plus','Zoom in')}
+          <i class="dock-divider"></i><button id="fit" class="home-button" aria-label="Fit system to view" title="Home view (H)">${icon('home',16)}<span>Home</span></button>
+        </div>
+        <a class="sky-credit" href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">Sky · ESO/S. Brunier</a>
+        <div class="guide-hint" id="scene-hint"><i class="desktop-glyph">${icon('mouse',15)}</i><i class="touch-glyph">${icon('hand',15)}</i><span class="desktop-hint"><span id="drag-hint">Drag to orbit</span> <b>·</b> Scroll to zoom <b>·</b> Select a body to edit</span><span class="touch-hint">Tap a body to edit <b>·</b> Pinch to zoom</span></div>
         <div class="compass" aria-hidden="true"><svg viewBox="0 0 66 60"><g id="axis-x"><path/><text>X</text></g><g id="axis-y"><path/><text>Y</text></g><g id="axis-z"><path/><text>Z</text></g><circle cx="32" cy="32" r="2.1" fill="#c3d0d9"/></svg></div>
         <button class="mobile-add" id="mobile-add" aria-label="Add body" title="Add body">${icon('plus',18)}<span>Add body</span></button>
         <div class="mode-banner" id="mode-banner" hidden><span id="mode-help"></span><button id="cancel-mode" aria-label="Cancel placement" title="Cancel">${icon('close',15)}</button></div>
@@ -86,16 +94,18 @@ export function buildUI() {
       </section>
     </main>
     <section class="timeline" aria-label="Simulation timeline">
-      <div class="timeline-heading"><div class="timeline-name">${icon('clock',16)}<h2>Timeline</h2></div><div class="day-readout"><span class="time-dot"></span>Day <output id="day-output">0.00</output></div></div>
-      <div class="scrub-row"><span id="range-start">0 d</span><div class="scrub-track"><div class="scrub-ticks"></div><input id="scrubber" type="range" min="0" max="1" value="0" step="1" aria-label="Rewind history"></div><span id="range-end">0 d</span></div>
-      <div class="transport-row"><div class="transport"><button id="rewind" class="transport-button" title="Rewind to earliest retained state" aria-label="Rewind to start">${icon('rewind',16)}<span>Rewind</span></button><button id="play" class="primary play-button" aria-label="Pause simulation">${icon('pause',16)}<span>Pause</span></button><button id="step" class="transport-button" title="Pause and advance one step" aria-label="Single step">${icon('step',15)}<span>Step</span></button></div>
+      <div id="history-panel" class="history-panel" hidden><div class="history-caption"><h2>Recorded history</h2><span>Drag to revisit a moment</span></div>
+        <div class="scrub-row"><span id="range-start">0 d</span><div class="scrub-track"><div class="scrub-ticks"></div><input id="scrubber" type="range" min="0" max="1" value="0" step="1" aria-label="Rewind history"></div><span id="range-end">0 d</span></div></div>
+      <div class="transport-row"><div class="time-tools"><div class="day-readout">${icon('clock',15)}<span>Day</span><output id="day-output">0</output></div>
+        <button id="history-toggle" class="history-button" aria-expanded="false" aria-controls="history-panel" title="Pause and review history">${icon('history',15)}History${icon('down',12)}</button></div>
+      <div class="transport"><button id="rewind" class="transport-button" title="Rewind to earliest retained state" aria-label="Rewind to start">${icon('rewind',16)}<span>Rewind</span></button><button id="play" class="primary play-button" aria-label="Pause simulation">${icon('pause',16)}<span>Pause</span></button><button id="step" class="transport-button" title="Pause and advance one step" aria-label="Single step">${icon('step',15)}<span>Step</span></button></div>
       <div class="speed"><span class="speed-label">${icon('speed',15)}<span>Speed</span></span><div class="speed-options" role="group" aria-label="Playback speed">${SPEEDS.map(s => '<button data-speed="'+s+'" aria-pressed="'+(s===1)+'" aria-label="'+s+' times speed">'+s+'×</button>').join('')}</div></div></div>
     </section>
     <dialog id="guide"><div class="dialog-heading"><div class="guide-symbol">${icon('orbit',25)}</div>${iconButton('guide-close','close','Close guide')}</div><h2>Sandbox guide</h2>
       <div class="guide-item">${icon('cursor')}<div><h3>Change an orbit</h3><p>Select a body in space or in the list. Drag its velocity handle, or enter exact values in the inspector.</p></div></div>
       <div class="guide-item">${icon('plus')}<div><h3>Place a planet</h3><p>Choose Add body. Press in the scene to place it, drag to aim, then release to launch. A tap gives it an orbital velocity around the strongest nearby body.</p></div></div>
-      <div class="guide-item">${icon('rewind')}<div><h3>Try a different path</h3><p>Drag the timeline into the past. Edit a body or place another to branch from that moment.</p></div></div>
-      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>Drag to orbit and scroll or pinch to zoom. Use Follow in the inspector to travel with a body.</p></div></div>
-      <div class="shortcuts"><span><kbd>Space</kbd> Play / pause</span><span><kbd>A</kbd> Add body</span><span><kbd>.</kbd> Step</span></div>
-      <button id="guide-done" class="primary">Back to sandbox</button></dialog>`
+      <div class="guide-item">${icon('rewind')}<div><h3>Try a different path</h3><p>Open History to pause. Drag the playhead to an earlier moment. Edit a body or place another to branch from that moment.</p></div></div>
+      <div class="guide-item">${icon('mouse')}<div><h3>Move the camera</h3><p>Choose Orbit or Pan, then drag. Scroll, pinch, or use the zoom buttons to move closer. Choose a camera reference to travel with a body. Double-click a planet for a close-up. Home fits the whole system.</p></div></div>
+      <div class="shortcuts"><span><kbd>Space</kbd> Play / pause</span><span><kbd>A</kbd> Add body</span><span><kbd>F</kbd> Close-up</span><span><kbd>H</kbd> Home</span></div>
+      <p class="guide-credit">Milky Way panorama by <a href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noreferrer">ESO/S. Brunier</a>, adapted under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p><button id="guide-done" class="primary">Back to sandbox</button></dialog>`
 }

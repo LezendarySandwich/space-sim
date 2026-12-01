@@ -82,7 +82,7 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
   const cached = cachedImages.get(key)
   if (cached) return cached
 
-  const width = kind === 'star' ? 448 : 320
+  const width = kind === 'star' || kind === 'ocean' ? 640 : 384
   const height = width / 2
   const pixels = new Uint8Array(width * height * 4)
   const relief = kind === 'rock' || kind === 'ocean' ? new Uint8Array(width * height) : undefined
@@ -90,9 +90,10 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
   const craters = kind === 'rock' ? craterField(base) : []
   const dark = mixColor(base, kind === 'ocean' ? 0x083850 : 0x342532, 0.55)
   const light = mixColor(base, kind === 'ice' ? 0xb5f9ff : 0xffe8c8, 0.58)
-  const shoal = mixColor(base, 0x5ad6c8, 0.42)
-  const land = mixColor(base, 0x42775e, 0.78)
-  const sand = mixColor(base, 0xc3c59a, 0.82)
+  const deepOcean = mixColor(base, 0x073752, 0.88)
+  const shoal = mixColor(base, 0x46a9ac, 0.62)
+  const land = mixColor(base, 0x527451, 0.9)
+  const sand = mixColor(base, 0xcab785, 0.9)
   const lonX = new Float64Array(width), lonZ = new Float64Array(width)
   for (let i = 0; i < width; i++) {
     const angle = (i + 0.5) / width * Math.PI * 2
@@ -119,14 +120,18 @@ function paintSurface(kind: Kind, base: number): SurfaceImage {
           ? mixColor(0xe46421, 0xffb343, brightness / 0.55)
           : mixColor(0xffb343, 0xffffb0, (brightness - 0.55) / 0.45)
       } else if (kind === 'ocean') {
-        const coast = terrain + (noise(x * 16, y * 16 + seed, z * 16) - 0.5) * 0.06
-        color = mixColor(dark, shoal, smooth(0.16, 0.56, coast))
+        const ridges = field(x * 25 + 2 * terrain, y * 25 + seed, z * 25)
+        const coast = terrain + (ridges - 0.5) * 0.09
+        color = mixColor(deepOcean, shoal, 0.12 + 0.88 * smooth(0.41, 0.55, coast))
         const inland = smooth(0.53, 0.58, coast)
-        const continent = mixColor(sand, land, smooth(0.55, 0.68, coast))
+        const highlands = smooth(0.57, 0.78, coast + (ridges - 0.5) * 0.45)
+        const continent = mixColor(mixColor(sand, land, smooth(0.54, 0.63, coast)), 0xb69f7c, highlands)
         color = mixColor(color, continent, inland)
-        const vapor = field(x * 5.5 + 4 * terrain, y * 10 - 1.8 * terrain, z * 5.5 + seed)
-        const clouds = smooth(0.53, 0.77, vapor) * 0.84
-        color = mixColor(color, 0xf0f9eb, Math.max(clouds, smooth(0.91, 0.99, Math.abs(y) + (terrain - 0.5) * 0.09)))
+        const curl = noise(x * 3.7, y * 4.2 + seed, z * 3.7) * 7
+        const vapor = field(x * 7.1 + 2 * Math.sin(curl), y * 13 + 2 * Math.cos(curl), z * 7.1 + seed)
+        const wisps = field(x * 31 + 8 * vapor, y * 46 + 9 * terrain, z * 31 + seed)
+        const clouds = smooth(0.49, 0.73, vapor + (wisps - 0.5) * 0.19) * (0.66 + 0.33 * wisps)
+        color = mixColor(color, 0xe7f3f4, Math.max(clouds, smooth(0.91, 0.99, Math.abs(y) + (terrain - 0.5) * 0.09)))
         elevation = 0.24 + 0.42 * inland * coast + 0.20 * clouds
       } else if (kind === 'rock') {
         const dust = field(x * 13 + terrain * 2.5, y * 13 + seed, z * 13)
@@ -203,19 +208,20 @@ function starMaterial(map: THREE.Texture) {
 }
 
 function corona() {
-  const size = 128
+  const size = 256
   const data = new Uint8Array(size * size * 4)
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const x = (i + 0.5) * 2 / size - 1, y = (j + 0.5) * 2 / size - 1
       const angle = Math.atan2(y, x), r = Math.hypot(x, y)
-      const edge = Math.max(0, r - 0.50)
-      const rays = 0.89 + 0.11 * Math.sin(angle * 19 + Math.sin(angle * 6))
-      const a = rays * (0.44 * Math.exp(-edge * 28) + 0.34 * Math.exp(-edge * 8)) * (1 - smooth(0.90, 1, r))
+      const edge = Math.max(0, r * 5 - 1)
+      const streamers = (0.5 + 0.5 * Math.sin(angle * 12 + 2.2 * Math.sin(angle * 3))) ** 3
+      const a = (0.65 * Math.exp(-edge * 10) + (0.23 + streamers * 0.14) * Math.exp(-edge * 2.3)
+        + 0.085 * Math.exp(-edge * 0.86)) * (1 - smooth(0.77, 1, r))
       const index = (j * size + i) * 4
       data[index] = 255
-      data[index + 1] = Math.round(lerp(176, 108, smooth(0, 0.4, edge)))
-      data[index + 2] = 44
+      data[index + 1] = Math.round(lerp(200, 124, smooth(0, 2.4, edge)))
+      data[index + 2] = Math.round(lerp(97, 52, smooth(0, 2.4, edge)))
       data[index + 3] = Math.round(a * 255)
     }
   }
@@ -224,8 +230,34 @@ function corona() {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
     map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   }))
-  sprite.scale.set(4, 4, 1)
+  sprite.scale.set(10, 10, 1)
   return sprite
+}
+
+function atmosphere(kind: Kind, illuminator: THREE.Vector3) {
+  const color = kind === 'ocean' ? 0x79d8ff : kind === 'ice' ? 0x95d9ff : 0xffd2a4
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(color) }, sunPosition: { value: illuminator } },
+    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 worldPoint; varying vec3 worldNormal;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.);
+        worldPoint = world.xyz; worldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `uniform vec3 tint; uniform vec3 sunPosition;
+      varying vec3 worldPoint; varying vec3 worldNormal;
+      void main() {
+        vec3 normal = normalize(worldNormal);
+        float edge = abs(dot(normal, normalize(cameraPosition - worldPoint)));
+        float day = smoothstep(-.40, .72, dot(normal, normalize(sunPosition - worldPoint)));
+        gl_FragColor = vec4(tint, (.035 + .55 * day) * smoothstep(.0, .22, edge));
+        #include <colorspace_fragment>
+      }`,
+  })
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
+  shell.scale.setScalar(kind === 'ocean' ? 1.036 : 1.022)
+  return shell
 }
 
 function saturnRings() {
@@ -254,7 +286,7 @@ function saturnRings() {
   return ring
 }
 
-export function makeCelestialSurface(kind: Kind, color: string, ringed = false): THREE.Group {
+export function makeCelestialSurface(kind: Kind, color: string, illuminator: THREE.Vector3, ringed = false): THREE.Group {
   const group = new THREE.Group()
   const base = new THREE.Color(color).getHex(THREE.SRGBColorSpace)
   const image = paintSurface(kind, base)
@@ -265,10 +297,11 @@ export function makeCelestialSurface(kind: Kind, color: string, ringed = false):
     bumpScale: kind === 'rock' ? 0.005 : 0.0016,
     emissive: new THREE.Color(color), emissiveIntensity: 0.026,
   })
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), material)
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), material)
   group.add(sphere)
   group.rotation.z = ringed ? 0.46 : 0.16
   if (kind === 'star') group.add(corona())
+  if (kind === 'ocean' || kind === 'gas' || kind === 'ice') group.add(atmosphere(kind, illuminator))
   if (ringed) group.add(saturnRings())
   return group
 }
@@ -278,7 +311,7 @@ export function disposeCelestialSurface(group: THREE.Group) {
     if (object instanceof THREE.Mesh) object.geometry.dispose()
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return
     const material = object.material
-    if (material instanceof THREE.ShaderMaterial) material.uniforms.surfaceMap.value.dispose()
+    if (material instanceof THREE.ShaderMaterial) material.uniforms.surfaceMap?.value.dispose()
     else {
       material.map?.dispose()
       material.bumpMap?.dispose()
