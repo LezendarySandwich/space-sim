@@ -140,6 +140,46 @@ test('spacecraft thrust produces parallax while inspection alone exposes the con
   await page.keyboard.press('Escape'); expect(errors).toEqual([])
 })
 
+test('launch and rewind directly from the opening spacecraft on desktop and touch', async ({browser,baseURL}) => {
+  for (const phone of [false,true]) {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: phone ? {width:390,height:844} : {width:1280,height:800},
+      hasTouch:phone, isMobile:phone,
+    })
+    try {
+      const page = await context.newPage()
+      const errors = await openSandbox(page)
+      await expect(page.getByRole('button',{name:'Fly spacecraft'})).toHaveAttribute('aria-pressed','true')
+      await page.getByRole('button',{name:'Add body',exact:true}).click()
+      const from = await pointOnStage(page,.70,.57)
+      const to = {x:from.x+24,y:from.y-16}
+      const touch = phone ? await context.newCDPSession(page) : undefined
+      if (touch) {
+        await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]})
+        await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[to]})
+      } else {
+        await page.mouse.move(from.x,from.y)
+        await page.mouse.down()
+        await page.mouse.move(to.x,to.y,{steps:3})
+      }
+      await expect(page.locator('#mode-help')).toContainText('AU/day')
+      await expect.poll(()=>page.evaluate(()=>window.testOrbit.lastPreview)).toBeGreaterThan(3)
+      if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      else await page.mouse.up()
+      await expect(page.locator('.body-row')).toHaveCount(4)
+      await expect(page.locator('#run-state')).toHaveText('RUNNING')
+      await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+      await page.getByRole('button',{name:'Rewind to start'}).click()
+      await expect(page.locator('.body-row')).toHaveCount(3)
+      await expect(page.getByRole('button',{name:'Fly spacecraft'})).toHaveAttribute('aria-pressed','true')
+      expect(errors).toEqual([])
+    } finally {
+      await context.close()
+    }
+  }
+})
+
 test('Solar System framing reveals the rocky planets and geographic Earth without changing time', async ({page},info) => {
   await page.setViewportSize({width:1440,height:900})
   const errors = await openSandbox(page)

@@ -11,7 +11,7 @@ The working branch has an owner-only hosted copy. Open it while signed into the 
 5. Open System and load Solar System. Select Neptune to see its long computed orbit. Choose Inner planets, tap Earth and select Close-up to see the geographic surface. Whole system should return to 1×.
 6. In the three-body view, press Home and orbit nearly level with the planets. Choose Add body and hold in the upper sky. A thin height guide and elevation should appear. Drag and release to launch.
 
-A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching.
+A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching. After switching a deployment, request the entry point and each newly named asset from the live origin. Check the MIME types and compare the served bytes with the ZIP. On the owner-only Site, allow the edge to finish switching if a new asset URL briefly serves the previous HTML shell, then repeat the comparison.
 
 ## Build from the working branch
 

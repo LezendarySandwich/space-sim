@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { DAYS_PER_SECOND, DT, type Body, type Collision, type State, type Trails, type Vec } from './model'
 import { CameraNavigation, type CameraAngle } from './navigation'
 import { relativeTrail } from './relativeTrail'
-import { INNER_PLANETS } from './presets'
+import { INNER_PLANETS, NEW_PLANET_RADIUS } from './presets'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
 import { createGrid, createSky, createStars, OrbitPath } from './visuals'
 
@@ -238,13 +238,26 @@ export class SpaceView {
   beginPlacement(clientX: number, clientY: number, anchor?: Vec) {
     const ray = this.pointerRay(clientX, clientY)
     const direction = this.camera.getWorldDirection(new THREE.Vector3())
-    const origin = anchor ? new THREE.Vector3(...anchor) : this.controls.target
+    const placingFromShip = !anchor && this.navigation.dragMode === 'fly'
+    const origin = anchor ? new THREE.Vector3(...anchor) : this.controls.target.clone()
+    if (placingFromShip) {
+      const aimedAt = this.visuals.get(this.pick(clientX, clientY))
+      if (aimedAt && ray.distanceSqToPoint(aimedAt.surface.position) <= aimedAt.surface.scale.x ** 2) {
+        origin.copy(aimedAt.surface.position)
+      } else {
+        // A new planet in open sky should fit in the view even when the ship is skimming another world.
+        const halfFrame = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect)
+        const workingDistance = NEW_PLANET_RADIUS / (0.12 * halfFrame)
+        const depth = Math.max(workingDistance, origin.sub(this.camera.position).dot(direction))
+        origin.copy(this.camera.position).addScaledVector(direction, depth)
+      }
+    }
     this.placementPlane.set(new THREE.Vector3(0, 1, 0), -origin.y)
     const distance = ray.distanceToPlane(this.placementPlane)
     const focusDepth = new THREE.Vector3().subVectors(origin, this.camera.position).dot(direction)
     // The horizon can split the viewport even when the center ray still meets the orbital plane.
     const horizonVisible = Math.abs(direction.y) < Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))
-    const viewPlane = horizonVisible || Math.abs(ray.direction.y) < 0.14 || distance === null || distance > focusDepth * 2
+    const viewPlane = placingFromShip || horizonVisible || Math.abs(ray.direction.y) < 0.14 || distance === null || distance > focusDepth * 2
     if (viewPlane) this.placementPlane.setFromNormalAndCoplanarPoint(direction, origin)
     const hit = ray.intersectPlane(this.placementPlane, new THREE.Vector3())
     if (!hit || !Number.isFinite(hit.lengthSq())) return

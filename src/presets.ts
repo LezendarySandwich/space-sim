@@ -69,6 +69,8 @@ export function createPreset(id: PresetId): Body[] {
   return centerOnBarycenter(bodies)
 }
 
+export const NEW_PLANET_RADIUS = 0.085
+
 const additions = [
   ['Vega', 'ice', '#9ab9f5'], ['Aster', 'rock', '#ddb18a'], ['Lyra', 'ocean', '#7ad8b5'], ['Iris', 'gas', '#b59de2'],
 ] as const
@@ -100,5 +102,5 @@ export function makePlanet(serial: number, position: Vec, bodies: Body[]): Body 
     trailDays = 2 * Math.PI * r / speed
   }
   return { id: 'user-' + serial, name, kind, color, mass: 0.0003, position, velocity,
-    radius: 0.085, displayRadius: 0.085, trailDays }
+    radius: NEW_PLANET_RADIUS, displayRadius: NEW_PLANET_RADIUS, trailDays }
 }
