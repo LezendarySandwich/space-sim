@@ -74,6 +74,12 @@ The following are median intervals between animation frames in Chromium with the
 
 The version 10 opening with Cinder Rift measured 100 ms holding and 117 ms turning on desktop, and 117 ms holding and 150 ms turning on the phone profile. The same 43-frame protocol and software renderer were used.
 
+## Hosted verification from version 10
+
+Private version 10 serves product commit `2451cca`. The canonical entry point and all 26 deployed files matched the release ZIP across 2,975,631 bytes. The Site lists one owner, zero groups and zero external visitors. Direct desktop and 390 × 844 touch sessions approached Cinder Rift, saw Pelagos from the ridge and returned to manual flight matched to Ember. Both turned away, activated the edge bearing, released the reference and returned Home. Two fresh profiles launched a fourth planet from the ship and rewound to the original three. [Fly to Cinder Rift](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#cinder-rift) · [Hosted desktop](media/rift-live-desktop.webp) · [Hosted phone](media/rift-live-touch.webp)
+
+The complete hosted loop changed a velocity, launched during playback, selected 16×, rewound, branched and single-stepped. The phone used simultaneous thrust and look, sound and zoom. On the first phone run a coordinate sampled during the transition to the inner Solar System missed Earth’s moving label. After the view settled, a fresh touch run selected Earth, returned to the whole system and completed the rest of the walkthrough. The full repeat served 17 distinct same-origin resources and reported zero application errors.
+
 ## Hosted verification from version 9
 
 Owner-only version 9 served product commit `ae0f9ed` from `feat/orbital-sandbox`. During rollout, the new JavaScript URL briefly served the previous HTML shell. A repeat authenticated comparison matched all 26 hosted files with the verified ZIP across 2,953,576 bytes before the hosted walkthrough began. The Site retained one owner, zero groups and zero external visitors. [Play Orbital](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
