@@ -52,11 +52,11 @@ For the near-horizon placement check, the mouse and touch gestures started 10% d
 
 ## Hosted verification
 
-Version 5 publishes working-branch commit `7a4a276`. Authenticated requests returned all 21 release files byte for byte, totaling 3,085,101 bytes. Site access lists one owner, zero groups and zero external visitors.
+Version 6 publishes working-branch commit `1889595`. Authenticated requests returned all 21 release files byte for byte, totaling 3,087,142 bytes. Site access lists one owner, zero groups and zero external visitors.
 
 A fresh desktop Chromium session aimed Pelagos, launched a fourth planet during playback, selected 16×, opened History, rewound, and set a new X velocity of 0.02614 AU/day. The old future ended at day zero, and single-step advanced to day 0.25. In the Solar System, Inner planets exposed all five terrestrial-region labels. Earth’s label opened its inspector and its image loaded. At greater than 1,600×, the velocity handle still accepted a drag. Home returned to 1×.
 
-A second hosted session used touch emulation at 390 × 844. Neptune’s overview label fit entirely on the screen. Tapping Inner planets exposed the Sun, Mercury, Venus, Earth and Mars, and tapping the moving Earth label opened its inspector. Whole system restored 1×. The phone also exercised zoom, Home and mute. The two sessions loaded thirteen distinct same-origin resources without application errors. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+A second hosted session used touch emulation at 390 × 844. Neptune’s overview label fit entirely on the screen. Tapping Inner planets exposed the Sun, Mercury, Venus, Earth and Mars, and tapping the moving Earth label opened its inspector. Whole system restored 1×. The phone also exercised zoom, Home and mute. Two more fresh sessions tilted the camera nearly level and launched a body through the upper sky. The hosted desktop launch landed 2.202 AU from the center at +1.887 AU elevation. The hosted phone launch landed 5.006 AU away at +4.793 AU elevation. All four sessions completed without application errors and loaded thirteen distinct same-origin resources. [Play the hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
 
 ## Release contents
 
