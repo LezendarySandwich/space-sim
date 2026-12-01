@@ -10,6 +10,9 @@ The working branch has an owner-only hosted copy. Open it while signed into the 
 4. Open the running three-body system. Hold D to fly sideways, or slide the phone thrust pad, and drag the scene to look. Pelagos should cross the view faster than Helios. Select Pelagos to reveal its fading orbit and close the inspector to clear the view. Try zoom and Home. Open History and single-step. The day counter should advance by 0.25.
 5. Open System and load Solar System. Select Neptune to see its long computed orbit. Choose Inner planets, tap Earth and select Close-up to see the geographic surface. Whole system should return to 1×.
 6. In the three-body view, press Home and orbit nearly level with the planets. Choose Add body and hold in the upper sky. A thin height guide and elevation should appear. Drag and release to launch.
+7. Tap the lit headland on Pelagos or choose **3D view → Fly past Lantern Cape**. The near sea stacks should cross the arch as the camera moves. Drag to steer or use thrust to take over. Try the flyby with time paused and with reduced motion enabled.
+
+Append `#lantern-cape` to the deployed directory URL for a direct flight to the coast. The unadorned URL opens the running three-body sandbox with free spacecraft control. [Enter the hosted flyby](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site/#lantern-cape)
 
 A static web server is sufficient. The browser runs rendering, simulation, and sound locally. Revalidate `index.html` on updates. The hashed files in `assets/` can use long-lived immutable caching. After switching a deployment, request the entry point and each newly named asset from the live origin. Check the MIME types and compare the served bytes with the ZIP. On the owner-only Site, allow the edge to finish switching if a new asset URL briefly serves the previous HTML shell, then repeat the comparison.
 

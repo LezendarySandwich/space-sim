@@ -100,6 +100,53 @@ async function selectedFrame(page: Page) {
   })
 }
 
+test('the opening headland starts a coastal flyby and yields to spacecraft thrust', async ({page},info) => {
+  await page.setViewportSize({width:1440,height:900})
+  const errors = await openSandbox(page)
+  await page.getByRole('button',{name:'Rewind to start'}).click()
+  await expect.poll(async () => (await current(page)).day).toBe(0)
+  await page.getByRole('button',{name:'History',exact:true}).click()
+  const initial = await current(page)
+  // Wait for the rewound world to be drawn after History changes the viewport.
+  // The opening contains both solid rock and the gap under its arch.
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  const canvas = page.locator('#space-canvas')
+  const ridge = [[.365,.40],[.36,.385],[.37,.398],[.355,.402],[.371,.409]]
+  let headland: {x:number; y:number} | undefined
+  for (const [x,y] of ridge) {
+    const point = await pointOnStage(page,x,y)
+    await page.mouse.move(point.x,point.y)
+    if (await canvas.getAttribute('title') === 'Fly past Lantern Cape') { headland=point; break }
+  }
+  expect(headland,'The visible ridge is selectable from the opening ship').toBeDefined()
+  await page.mouse.click(headland!.x,headland!.y)
+  await expect(page.locator('#view-name')).toHaveText('Lantern Cape')
+  await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+  await page.waitForTimeout(1500)
+  const axis = page.locator('#axis-x path'), firstHeading = await axis.getAttribute('d')
+  await expect.poll(() => axis.getAttribute('d')).not.toBe(firstHeading)
+  await page.waitForTimeout(2800)
+  await saveView(page,info,'cape-desktop')
+  expect(await page.evaluate(() => window.testOrbit.pathDraws)).toBe(0)
+  await page.keyboard.down('d')
+  await expect(page.locator('#view-name')).toHaveText('3D view')
+  await page.keyboard.up('d')
+  expect(await current(page)).toEqual(initial)
+  await page.locator('#open-system').click()
+  await page.locator('.body-row[data-body="pelagos"]').click()
+  await page.locator('#inspect-cape').click()
+  await expect(page.locator('#inspector')).toBeHidden()
+  await expect(page.locator('#view-name')).toHaveText('Lantern Cape')
+  await page.getByRole('button',{name:'Fit system to view'}).click()
+  await expect(page.locator('#reference-toggle')).toHaveAccessibleName('Camera reference, System center')
+  await page.goto('about:blank')
+  await page.goto('./#lantern-cape')
+  await expect(page.locator('#view-name')).toHaveText('Lantern Cape')
+  await expect(page.locator('#run-state')).toHaveText('RUNNING')
+  await expect(page.locator('#space-canvas')).toHaveAttribute('aria-description','Select a body to see its orbit')
+  expect(errors).toEqual([])
+})
+
 test('spacecraft thrust produces parallax while inspection alone exposes the continuous orbit', async ({page},info) => {
   await page.setViewportSize({width:1440,height:900})
   const errors=await openSandbox(page)
@@ -538,6 +585,40 @@ test('presets, display, follow, accurate edits, and one collision with rewind', 
 
 test.describe('touch controls', () => {
   test.use({ viewport:{width:390,height:844}, deviceScaleFactor:2, isMobile:true, hasTouch:true })
+  test('the reduced-motion cape overlook holds steady and yields to touch look', async ({page},info) => {
+    await page.emulateMedia({reducedMotion:'reduce'})
+    const errors = await openSandbox(page)
+    await page.getByRole('button',{name:'Pause simulation'}).tap()
+    await expect(page.locator('#run-state')).toHaveText('PAUSED')
+    const initial = await current(page)
+    await page.locator('#view-toggle').tap()
+    const visit = page.locator('#cape-visit')
+    await expect(visit).toBeInViewport({ratio:1})
+    await visit.tap()
+    await expect(page.locator('#view-name')).toHaveText('Lantern Cape')
+    const settled = () => page.evaluate(async () => {
+      for (let i=0;i<4;i++) await new Promise<void>(done => requestAnimationFrame(() => done()))
+      return document.querySelector('#axis-z path')!.getAttribute('d')
+    })
+    const heading = await settled()
+    expect(await settled()).toBe(heading)
+    await saveView(page,info,'cape-touch')
+    await page.getByRole('button',{name:'Zoom in',exact:true}).tap()
+    await expect(page.locator('#zoom-level')).not.toHaveText('1.0×')
+    const at = await pointOnStage(page,.55,.45), finger = await page.context().newCDPSession(page)
+    await finger.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[at]})
+    await finger.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:at.x+38,y:at.y-15}]})
+    await finger.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await expect(page.locator('#view-name')).toHaveText('3D view')
+    await expect.poll(() => page.locator('#axis-z path').getAttribute('d')).not.toBe(heading)
+    expect(await current(page)).toEqual(initial)
+    await page.locator('#open-system').tap()
+    await page.getByRole('button',{name:'Blank canvas',exact:true}).tap()
+    await expect(page.locator('.body-row')).toHaveCount(0)
+    await page.locator('#view-toggle').tap()
+    await expect(visit).toBeHidden()
+    expect(errors).toEqual([])
+  })
   test('a thumb can thrust and look together in the opening flight',async({page})=>{
     const errors=await openSandbox(page)
     await page.getByRole('button',{name:'Pause simulation'}).tap()

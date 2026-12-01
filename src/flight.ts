@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Body } from './model'
+import { CapeFlyby } from './capeFlyby'
 
 const DEG = Math.PI / 180
 const BASE_FOV = 62
@@ -20,13 +21,14 @@ export class FlightControls {
   private forward = new THREE.Vector3()
   private movement = new THREE.Vector3()
   private previous = new THREE.Vector3()
+  private flyby?: CapeFlyby
   private nearest = 1
   private extent = 3.35
   private baseFov = BASE_FOV
   private opticalZoom = 1
 
   constructor(private camera: THREE.PerspectiveCamera, private target: THREE.Vector3,
-    canvas: HTMLCanvasElement, stick: HTMLElement, private readout: HTMLOutputElement) {
+    canvas: HTMLCanvasElement, stick: HTMLElement, private readout: HTMLOutputElement, private changed: () => void) {
     canvas.addEventListener('pointerdown', e => {
       if (!this.active || this.suspended || e.button !== 0) return
       this.pointers.set(e.pointerId, new THREE.Vector2(e.clientX, e.clientY))
@@ -41,6 +43,7 @@ export class FlightControls {
         const newGap = Math.max(8,Math.hypot(e.clientX-other.x,e.clientY-other.y))
         this.zoom(oldGap/newGap)
       } else {
+        if (e.clientX !== prior.x || e.clientY !== prior.y) this.endFlyby()
         const sensitivity = this.camera.fov * DEG * 1.45 / Math.max(200,canvas.clientHeight)
         this.aim.y -= (e.clientX-prior.x) * sensitivity
         this.aim.x = THREE.MathUtils.clamp(this.aim.x-(e.clientY-prior.y)*sensitivity,-Math.PI*.495,Math.PI*.495)
@@ -77,7 +80,29 @@ export class FlightControls {
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.stop()})
   }
 
+  get atCape() { return this.flyby !== undefined }
+
+  visitCape(frame: () => THREE.Matrix4 | undefined, reducedMotion: boolean) {
+    const initialFrame = frame()
+    if (!initialFrame) return
+    this.stop()
+    this.driftBody = ''
+    this.opticalZoom = 1
+    this.camera.fov = this.baseFov
+    this.camera.updateProjectionMatrix()
+    this.readout.textContent = '1.0×'
+    this.flyby = new CapeFlyby(frame, initialFrame, this.camera, reducedMotion)
+    this.changed()
+  }
+
+  endFlyby() {
+    if (!this.flyby) return
+    this.flyby = undefined
+    this.changed()
+  }
+
   stop() {
+    this.endFlyby()
     this.keys.clear(); this.pointers.clear(); this.stick.set(0,0); this.velocity.set(0,0,0); this.stickId=undefined
     const stick=document.getElementById('flight-stick'); stick?.style.removeProperty('--stick-x'); stick?.style.removeProperty('--stick-y')
   }
@@ -130,6 +155,14 @@ export class FlightControls {
     if (this.suspended) return
     const key=(code:string)=>Number(this.keys.has(code))
     this.movement.set(key('KeyD')-key('KeyA')+this.stick.x,key('KeyE')-key('KeyQ'),key('KeyS')-key('KeyW')+this.stick.y).clampLength(0,1)
+    if (this.flyby) {
+      if (this.movement.lengthSq() < .0001 && this.flyby.update(this.camera,this.target)) {
+        this.aim.setFromQuaternion(this.camera.quaternion,'YXZ')
+        this.nearest = this.camera.position.distanceTo(this.target)
+        return
+      }
+      this.endFlyby()
+    }
     if (this.movement.lengthSq()>.0001) this.driftBody=''
     const drift=this.driftBody && position(this.driftBody)
     if (drift) { this.camera.position.add(drift).sub(this.driftPosition); this.driftPosition.copy(drift) }

@@ -5,10 +5,13 @@ import { CameraNavigation, type CameraAngle } from './navigation'
 import { relativeTrail } from './relativeTrail'
 import { INNER_PLANETS, NEW_PLANET_RADIUS } from './presets'
 import { makeCelestialSurface, disposeCelestialSurface } from './surfaces'
-import { createGrid, createSky, createStars, OrbitPath } from './visuals'
+import { createGrid, createStars, OrbitPath } from './visuals'
+import { DustField } from './dust'
+import { CAPE_NAME } from './capeFrame'
 
 interface VisibleBody {
   surface: THREE.Group; label: HTMLButtonElement; path: OrbitPath; radius: number
+  cape?: THREE.Object3D
   x: number; y: number; depth: number; inFront: boolean; labelSide: number
 }
 
@@ -23,7 +26,7 @@ export class SpaceView {
   private labels: HTMLElement
   private readonly stars = createStars()
   private readonly grid = createGrid()
-  private readonly sky = createSky()
+  private readonly sky = new DustField()
   private readonly starlight = new THREE.PointLight(0xffdeba, 3.8, 0, 0)
   private placementPlane = new THREE.Plane()
   private readonly path = new OrbitPath(2.5, true)
@@ -84,7 +87,7 @@ export class SpaceView {
     this.navigation = new CameraNavigation(this.camera, this.controls,
       () => this.stage.dispatchEvent(new Event('navigationchange')), document.querySelector<HTMLOutputElement>('#zoom-level')!)
     this.grid.visible = false
-    this.world.add(this.sky, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line, this.elevationGuide, this.elevationFoot)
+    this.world.add(this.sky.group, this.stars, this.grid, this.starlight, this.arrow, this.draftMarker, this.path.line, this.elevationGuide, this.elevationFoot)
     this.elevationFoot.rotation.x = -Math.PI / 2
     this.arrow.visible = this.draftMarker.visible = this.elevationGuide.visible = this.elevationFoot.visible = false
     this.world.add(new THREE.HemisphereLight(0x91b5e3, 0x22192a, 0.115))
@@ -93,6 +96,7 @@ export class SpaceView {
     this.world.add(rimLight)
     this.stage.dataset.renderer = 'three'
     this.resize()
+    this.canvas.addEventListener('webglcontextrestored', () => this.sky.invalidate())
     new ResizeObserver(() => this.resize()).observe(stage)
     this.fit(this.extent)
     this.renderer.setAnimationLoop((time: number) => this.render(time))
@@ -106,6 +110,7 @@ export class SpaceView {
     if (old !== this.camera.aspect) this.navigation.resize(old)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(this.width, this.height, false)
+    this.sky.resize(this.canvas.width, this.canvas.height)
   }
 
   fit(extent = this.extent, launch = false) {
@@ -176,6 +181,16 @@ export class SpaceView {
     this.navigation.closeUp(body, light)
     this.inspect(id)
   }
+  visitCape() {
+    const item = this.visuals.get('pelagos')
+    const cape = item?.cape
+    if (!cape) return
+    this.navigation.visitCape(() => {
+      if (this.visuals.get('pelagos') !== item) return undefined
+      cape.updateWorldMatrix(true,false)
+      return cape.matrixWorld
+    })
+  }
   select(id: string) { this.selected = id }
   inspect(id: string) {
     if(this.inspected===id)return
@@ -214,7 +229,8 @@ export class SpaceView {
         this.labels.append(label)
         const path = new OrbitPath()
         this.world.add(surface, path.line)
-        item = { surface, label, path, radius: body.displayRadius, x: 0, y: 0, depth: 0, inFront: false, labelSide: 0 }
+        item = {surface, label, path, cape:surface.getObjectByName(CAPE_NAME), radius:body.displayRadius,
+          x:0, y:0, depth:0, inFront:false, labelSide:0}
         this.visuals.set(body.id, item)
       }
       if (item.label.textContent !== body.name) {
@@ -233,6 +249,20 @@ export class SpaceView {
     const mouse = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
     this.ray.setFromCamera(mouse, this.camera)
     return this.ray.ray
+  }
+
+  hitCape(clientX: number, clientY: number) {
+    const item = this.visuals.get('pelagos'), cape = item?.cape
+    if (!cape || this.navigation.atCape) return false
+    const ray = this.pointerRay(clientX,clientY)
+    const hit = this.ray.intersectObject(cape,true)[0]
+    if (!hit) return false
+    const sphere = new THREE.Sphere(), point = new THREE.Vector3()
+    for (const {surface} of this.visuals.values()) {
+      sphere.set(surface.position,surface.scale.x)
+      if (ray.intersectSphere(sphere,point) && point.distanceTo(ray.origin) < hit.distance - .00015) return false
+    }
+    return true
   }
 
   beginPlacement(clientX: number, clientY: number, anchor?: Vec) {
@@ -353,10 +383,22 @@ export class SpaceView {
     this.bursts.push({sprite, born: performance.now(), size: this.extent * 0.08})
   }
 
+  private coastOccludes(x: number, y: number, coast: VisibleBody, distance: number) {
+    this.ray.setFromCamera(new THREE.Vector2(2*x/this.width-1,1-2*y/this.height),this.camera)
+    const globe = new THREE.Sphere(coast.surface.position,coast.surface.scale.x)
+    const shore = this.ray.ray.intersectSphere(globe,this.point)
+    if (shore && shore.distanceTo(this.camera.position)<distance) return true
+    const hit = coast.cape && this.ray.intersectObject(coast.cape,true)[0]
+    return !!hit && hit.distance<distance
+  }
+
   private layoutLabels(bodies: Body[]) {
     const boxes: {x: number; y: number; width: number}[] = []
     const chosen = bodies.find(b => b.id === this.selected)
     const ordered = chosen ? [chosen, ...bodies.filter(b => b !== chosen)] : bodies
+    const pelagos = this.visuals.get('pelagos')
+    const coast = pelagos && this.camera.position.distanceToSquared(pelagos.surface.position)<(pelagos.surface.scale.x*2.5)**2 ? pelagos : undefined
+    if (coast?.cape) coast.cape.updateWorldMatrix(true,true)
     for (const b of ordered) {
       const item = this.visuals.get(b.id)!
       item.label.classList.toggle('chosen', b === chosen)
@@ -367,7 +409,9 @@ export class SpaceView {
           Math.hypot(front.x - item.x, front.y - item.y) + item.radius * 0.85 < front.radius
       })
       let visible = false
-      if (this.showLabels && onScreen && !eclipsed) {
+      const distance = this.camera.position.distanceTo(item.surface.position)-item.surface.scale.x
+      const occulted = coast && item !== coast && onScreen && this.coastOccludes(item.x,item.y,coast,distance)
+      if (this.showLabels && onScreen && !eclipsed && !occulted) {
         // Width of the label's dot, padding and monospaced glyphs, in CSS pixels.
         const width = Math.ceil(27 + b.name.length * 7.2)
         const height = 23
@@ -385,7 +429,7 @@ export class SpaceView {
             const px = THREE.MathUtils.clamp(p.x, x, x + width), py = THREE.MathUtils.clamp(p.y, y, y + height)
             return Math.hypot(px - p.x, py - p.y) < p.radius + 2
           })
-          if (coversPlanet) continue
+          if (coversPlanet || (coast && item !== coast && this.coastOccludes(x+width*.5,y+height*.5,coast,distance))) continue
           item.labelSide = side
           item.label.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)'
           boxes.push({x, y, width})
@@ -472,6 +516,7 @@ export class SpaceView {
       burst.sprite.material.opacity = (1 - age) ** 2
       return true
     })
+    this.sky.render(this.renderer, this.camera)
     this.renderer.render(this.world, this.camera)
   }
 }

@@ -1,6 +1,6 @@
 # Release verification
 
-Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Thirteen numerical placement, physics, history and reference-frame tests passed. All sixteen Chromium scenarios passed on the production build and again on the extracted ZIP served under `/space-sim/` on a plain static server. The suite includes a direct launch from the opening spacecraft using both desktop and touch controls. The executor restarted during the last archive scenario. That responsive-layout and sound-control check passed on a fresh extraction.
+Checked on 1 December 2026 with Node.js 24.22.3, Vite 7.3.8, Playwright 1.65.1, and Chromium 156.0.8078.79. Thirteen numerical placement, physics, history and reference-frame tests passed. All eighteen Chromium scenarios passed on the production build and again on the extracted ZIP served under `/space-sim/`. These include the direct coastal flyby, a steady reduced-motion overlook and the full edit, launch, speed, rewind and branch loop on desktop and emulated touch.
 
 ## Orbital accuracy
 
@@ -28,7 +28,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 | Add during playback | Pressing in the viewport, dragging, and releasing created a fourth body. The running indicator stayed active. |
 | Launch directly from the ship | In the opening flight, desktop and portrait touch input both chose Add body, dragged through empty sky and received a multi-point worker forecast. Releasing put four bodies into live playback, cleared the arc and kept Fly active. Rewind restored the original three. |
 | Place near the horizon | With the desktop camera 12.8° above the orbital plane, the old upper-screen drag missed completely. A nearby tap landed 24.53 AU from the system center. The new drag showed a height guide and forecast, then launched a fourth planet 2.20 AU from the center. The same tap landed 1.69 AU away. At phone width the camera starts farther back to fit the system. A touch drag and tap landed 5.01 and 3.36 AU from the center. |
-| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 67 ms on the production build and 24 ms on the extracted archive. |
+| Change time | With time paused to isolate the operation, 0.25×, 4×, and 16× preserved every velocity component exactly. Single-step advanced 0.25 days. At 16×, the worker acknowledged Pause in 67 ms on the production build and 50 ms on the extracted archive. |
 | Review time | The live day display showed integers with the ruler hidden. The measured 1× rate stayed within 1.35–2.65 simulated days per second around the two-day target. Opening History paused, kept the endpoints fixed and exposed quarter-day keyboard scrubbing. |
 | Move the camera | Selecting Pelagos as the reference kept it centered while Ember was edited. Close-up filled over 28% of the shorter viewport dimension with the selected planet. Dragging in Pan released the reference, zoom controls changed magnification and Home restored 1× at the system center. Rewinding before the tracked fourth body existed restored the system-center reference. |
 | Aim at maximum zoom | On Earth in the Solar System, zooming beyond 1,600× kept the velocity handle inside the viewport. The edge indicator stayed draggable, displayed a worker forecast and applied the edited velocity. Home returned to 1×. |
@@ -41,7 +41,7 @@ For the moving-frame check, both bodies received the same three-dimensional velo
 
 ## Flying and first-use checks
 
-Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 56 CSS pixels and Helios by 14 on the production build. The extracted archive measured 58 and 14 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
+Fresh desktop and phone profiles opened next to Pelagos, with sunlit cloud edges, a dark ocean hemisphere, distant Ember in partial shadow and Helios above it. The two depths are measurable. With physics paused and the heading fixed, 500 ms of sideways input displaced the label on Pelagos by 137 CSS pixels and Helios by 34 on the production build. The extracted archive measured 137 and 33 pixels. The camera moved while every simulated body retained its state. A six-second recording of the running production build shows a strafe, a forward approach and a heading change. [Watch the flight](media/flight.webp)
 
 The browser counted WebGL instanced line draws. None ran during cruise. Selecting Pelagos opened its inspector and started drawing the active body’s arc. Closing the inspector cleared the arc and the draw counter stopped. Dragging the scene then turned the heading, Home restored the system center and Fly returned to free navigation. [Opening scene](media/desktop.png) · [An inspected orbit](media/flight-inspection.webp) · [Aiming a velocity](media/aiming.png)
 
@@ -53,20 +53,27 @@ In the Solar System, Inner planets put the Sun and four rocky worlds in tapping 
 
 The near-horizon mouse and touch launches started 10% down from the top of the viewport. Both displayed the elevation readout and a worker forecast, then released the new body above the orbital plane. The numerical suite also covered a tap directly over each pole of a moving attractor. [Desktop placement](media/placement.webp) · [Phone placement](media/placement-touch.webp)
 
+## Lantern Cape and rendering performance
+
+On desktop the headland was reachable directly in the opening scene. Clicking it carried the camera down from orbit, across the seaward face of the arch and toward the receiver. Near stacks crossed the cliff face while Helios moved across a different part of the skyline. Thrust restored free flight. Opening the flyby through the inspector cleared its trajectory, and Home restored the barycenter. Paused bodies, velocities, simulation day and history cursor matched before and after the flight. The direct fragment link also opened a fresh running session at the coast. [Watch the 10.5-second flight](media/cape-flight.webp) · [Desktop](media/cape-desktop.webp) · [Visual references](visual-direction.md)
+
+At 390 × 844 the flyby menu fit the viewport. With reduced motion and physics paused, the overlook kept the same heading over successive rendered frames. Zoom worked and a one-finger drag took over the ship. The blank preset hid the coastal destination. [Portrait overlook](media/cape-touch.webp)
+
+The following are median intervals between animation frames in Chromium with the SwiftShader software WebGL renderer. Each sample contains 43 warmed frame intervals in the opening scene with time paused. The turning trial replayed the same small look gesture each frame. Version 8 and this release ran one at a time on the same executor. The phone profile uses touch emulation. Hardware frame rates remain unmeasured. To repeat the measurement, serve the production build and run `CHROMIUM_PATH=/usr/bin/chromium node scripts/measure-flight.mjs http://127.0.0.1:4173/` from the repository root.
+
+| Viewport | Version 8, holding | This release, holding | Version 8, turning | This release, turning |
+| --- | ---: | ---: | ---: | ---: |
+| 1280 × 800, 1× density | 200 ms | 100 ms | 200 ms | 117 ms |
+| 390 × 844, 2× density | 233 ms | 117 ms | 233 ms | 150 ms |
+
 ## Hosted verification
 
-Owner-only version 8 serves product commit `ee4bde8` on `feat/orbital-sandbox`. Authenticated requests compared every hosted file with the static ZIP. All 26 matched across 2,927,990 bytes. Site access lists one owner, zero groups and zero external visitors.
-
-In a fresh hosted desktop session, a strafe shifted Pelagos by 86 CSS pixels and Helios by 21. Opening and closing Pelagos’s inspector revealed and cleared its path. A separate session on each screen size launched directly from Fly into empty sky. Both showed a live velocity readout and smooth forecast, accepted the fourth body, and rewound to three with the spacecraft camera still active. [Desktop flight launch](media/ship-drop.webp) · [Portrait flight launch](media/ship-drop-touch.webp)
-
-The hosted desktop session also changed an existing velocity with the arrow, launched during play, selected 16×, opened History, rewound, and branched by setting Pelagos’s X velocity to 0.02614 AU/day. The old future ended at day zero and single-step advanced to 0.25 days. The Solar System’s inner-region labels, Earth’s close-up and draggable far-edge velocity handle, and Home all responded.
-
-The 390 × 844 touch session held thrust with one finger and turned with another, released to neutral, then used zoom, Home, mute and the Solar System controls. Two further sessions placed planets through a nearly level view. The desktop launch landed 2.202 AU from the center with +1.887 AU elevation, and the phone launch landed 5.006 AU away with +4.793 AU elevation. The full hosted walkthrough loaded 17 distinct same-origin resources and reported zero application errors. [Play the private sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
+The previous owner-only deployment served product commit `ee4bde8`. This release is packaged and both local browser suites passed. The hosted byte comparison and walkthrough follow private publication. [Hosted sandbox](https://orbital-space-sim-71f74d9.patientpearl4.chatgpt.site)
 
 ## Release contents
 
-The static ZIP contains 26 files totaling 2,927,990 bytes before compression and 2,113,647 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
+The static ZIP contains 26 files totaling 2,953,576 bytes before compression and 2,122,270 bytes after compression. Every extracted file matched the corresponding production file byte for byte. Startup opened one simulation worker and the production browser checks reported zero application errors or third-party requests.
 
-`SHA-256  e3606cc8cbc49dcc83e1565eb8d801ff06c693b870f177f3ff65cf3c0160c193`
+`SHA-256  64bda9609a89a389278540b4c3e56245b7cfdafc187e685f5cf1f3bb72b72de4`
 
 [Deployment instructions](deployment.md) · [Sound measurements](audio.md)

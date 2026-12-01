@@ -15,6 +15,7 @@ let state: State | undefined
 let selected = ''
 let awaitingBody = ''
 let preset: PresetId = 'three'
+let linkedCape = location.hash === '#lantern-cape'
 let serial = 0
 let mode: 'none' | 'add' | 'aim' = 'none'
 let listSignature = ''
@@ -72,6 +73,7 @@ function closeInspector() {
 }
 
 function selectBody(id: string, inspect = true) {
+  if (inspect && id && view.navigation.atCape) view.navigation.setDragMode('fly')
   selected = id; view.select(id)
   toggleDrawer(false)
   if (inspect && id) openInspector()
@@ -120,6 +122,7 @@ function openInspector() {
   inspectId = b.id
   inspector.innerHTML = `<div class="inspect-head"><div class="inspect-title"><i class="inspect-ball ${b.kind}" style="--body-color:${b.color}"></i><div><h2 id="inspector-name"></h2><p>${kindNames[b.kind]}</p></div></div>${iconButton('inspector-close','close','Close inspector')}</div>
     <div class="inspect-actions"><button class="dark-button" id="aim-button">${icon('vector',14)}Aim velocity</button><button class="dark-button" id="follow-button" aria-pressed="false">${icon('focus',14)}<span>Follow</span></button><button class="dark-button" id="body-closeup" title="View close-up (F)">${icon('lens',14)}Close-up</button></div>
+    ${b.id === 'pelagos' ? '<button class="inspect-cape dark-button" id="inspect-cape">'+icon('flight',15)+'Fly past Lantern Cape</button>' : ''}
     <form id="exact-form"><label class="form-label" for="body-mass">Mass <small>M☉</small></label><input id="body-mass" type="number" min="0.000000000001" max="10000" step="any" required data-group="mass">
       <div class="form-label">Position <small>AU</small></div>${fields('position')}
       <div class="form-label">Velocity <small>AU/day</small></div>${fields('velocity')}
@@ -129,6 +132,7 @@ function openInspector() {
   el('follow-button').onclick = () => { view.setFollow(view.following === selected ? '' : selected); refreshInspector() }
   el('aim-button').onclick = () => beginMode('aim')
   el('body-closeup').onclick = () => flyTo(selected)
+  el('inspect-cape')?.addEventListener('click',visitCape)
   el('exact-form').oninput = event => {
     const input = event.target as HTMLInputElement
     input.dataset.dirty = 'true'
@@ -260,6 +264,11 @@ stage.addEventListener('pointerdown', event => {
 }, {capture:true})
 stage.addEventListener('pointermove', event => {
   if (tap && Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>5) tap = undefined
+  if (event.target === view.canvas && event.pointerType === 'mouse' && !event.buttons) {
+    const overCape = mode === 'none' && view.hitCape(event.clientX,event.clientY)
+    view.canvas.classList.toggle('over-cape',overCape)
+    view.canvas.title = overCape ? 'Fly past Lantern Cape' : ''
+  }
   if (!drag || event.pointerId !== drag.id) return
   if (!drag.moved && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<3) return
   drag.moved = true; applyPointer(event.clientX,event.clientY)
@@ -281,6 +290,7 @@ stage.addEventListener('pointerup', event => {
     endMode(); event.preventDefault(); event.stopPropagation(); return
   }
   if (tap && tap.id === event.pointerId && event.target === view.canvas) {
+    if (view.hitCape(event.clientX,event.clientY)) { tap=undefined; visitCape(); return }
     const id = view.pick(event.clientX,event.clientY)
     if (id) selectBody(id)
     else if (selected) selectBody('',false)
@@ -353,7 +363,7 @@ let navSignature = ''
 function syncNavigation() {
   const nav = view.navigation
   const bodies = state?.bodies ?? []
-  const signature = [preset, nav.reference, nav.dragMode, nav.angle, nav.framing, ...bodies.map(b => b.id + b.name + b.color)].join('|')
+  const signature = [preset, nav.reference, nav.dragMode, nav.angle, nav.framing, nav.atCape, ...bodies.map(b => b.id + b.name + b.color)].join('|')
   if (signature === navSignature) return
   navSignature = signature
   const anchor = bodies.find(b => b.id === nav.reference)
@@ -362,6 +372,7 @@ function syncNavigation() {
   el('reference-name').textContent = name
   el('reference-toggle').setAttribute('aria-label','Camera reference, ' + name)
   el('reference-closeup').hidden = !anchor
+  el('cape-visit').hidden = !bodies.some(b => b.id === 'pelagos')
   el('relative-trails').hidden = !anchor
   el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
   el('frame-all').setAttribute('aria-pressed',String(nav.framing === 'system'))
@@ -393,7 +404,7 @@ function syncNavigation() {
   el('flight-stick').hidden=!flying
   el('drag-hint').textContent = flying ? 'WASD to fly · Drag to look' : nav.dragMode === 'pan' ? 'Drag to pan' : 'Drag to orbit'
   el('touch-flight-hint').textContent=flying?'Drag to look · ':''
-  el('view-name').textContent = nav.angle === 'top' ? 'Top-down' : '3D view'
+  el('view-name').textContent = nav.atCape ? 'Lantern Cape' : nav.angle === 'top' ? 'Top-down' : '3D view'
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view === nav.angle))
   refreshInspector()
 }
@@ -413,6 +424,16 @@ stage.addEventListener('dblclick', event => {
 })
 el('reference-toggle').onclick = () => panel('reference-panel','reference-toggle',el('reference-panel').hidden)
 el('reference-closeup').onclick = () => flyTo(view.following)
+function visitCape() {
+  view.canvas.title = ''
+  view.canvas.classList.remove('over-cape')
+  endMode()
+  selectBody('',false)
+  panel('view-panel','view-toggle',false)
+  view.visitCape()
+  notify('Lantern Cape · Steer or thrust to take control')
+}
+el('cape-visit').onclick = visitCape
 el('relative-trails').onclick = () => {
   view.setBodyRelativeTrails(!view.bodyRelativeTrails)
   el('relative-trails').setAttribute('aria-checked',String(view.bodyRelativeTrails))
@@ -513,8 +534,20 @@ function paintState(next: State) {
   if (performance.now() - lastInspectorRefresh > 120 || !next.playing) { refreshInspector(); lastInspectorRefresh = performance.now() }
 }
 worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-  if (event.data.type === 'state') paintState(event.data.state)
+  if (event.data.type === 'state') {
+    paintState(event.data.state)
+    if (linkedCape && state?.bodies.some(b => b.id === 'pelagos')) {
+      linkedCape = false
+      // The first presented world matrix supplies the ship's approach to the coast.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (location.hash === '#lantern-cape' && preset === 'three') visitCape()
+      }))
+    }
+  }
   else if (event.data.sequence === sequence && event.data.reference === view.pathReference && drag) view.preview(event.data.path)
 }
+window.addEventListener('hashchange',() => {
+  if (location.hash === '#lantern-cape' && state?.bodies.some(b => b.id === 'pelagos')) visitCape()
+})
 worker.onerror = () => notify('Simulation interrupted. Reload to restart the worker.')
 loadPreset(preset)

@@ -125,7 +125,7 @@ kbd { padding: 1px 5px; border: 1px solid #394b53; border-radius: 4px; color: #a
 .volume-caption { display: flex; justify-content: space-between; font-size: 14px; margin-top: 12px; color: #c0cfd6; }
 .volume-caption output { font: 12px var(--mono); }
 #volume { width: 100%; accent-color: var(--accent); margin: 10px 0 1px; }
-.view-options { padding: 4px; width: 144px; }
+.view-options { padding:4px; width:max-content; min-width:154px; max-width:min(208px,calc(100vw - 24px)); }
 .view-options button { width:100%; justify-content: flex-start; padding: 8px; font-size:14px; }
 .mode-banner,.toast { left: 50%; transform: translateX(-50%); bottom: 63px; max-width: calc(100% - 36px); padding: 8px 10px 8px 14px; border: 1px solid #486c60; background: #152c26f7; color: #c2f0dc; border-radius: 8px; font-size: 14px; box-shadow: 0 3px 15px #050a0f60; }
 .mode-banner { display: flex; align-items: center; gap: 8px; }
@@ -399,3 +399,7 @@ dialog h2 { font-size:24px; letter-spacing:-.8px; margin:8px 0 20px; }
   .mode-banner,.toast { bottom:134px; }
 }
 @media (orientation:landscape) and (max-height:520px) { .flight-stick { width:60px; height:60px; bottom:56px; } .mode-banner,.toast { bottom:57px; } }
+
+.inspect-cape { width:100%; justify-content:center; min-height:34px; margin:-3px 0 12px; gap:7px; }
+.view-options #cape-visit { white-space:nowrap; border-top:1px solid var(--line); margin-top:4px; }
+#stage #space-canvas.over-cape { cursor:pointer; }

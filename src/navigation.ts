@@ -30,7 +30,7 @@ export class CameraNavigation {
 
   constructor(private camera: THREE.PerspectiveCamera, readonly controls: OrbitControls,
     private changed: () => void, private zoomReadout: HTMLOutputElement) {
-    this.flight = new FlightControls(camera,controls.target,controls.domElement as HTMLCanvasElement,document.getElementById('flight-stick')!,zoomReadout)
+    this.flight = new FlightControls(camera,controls.target,controls.domElement as HTMLCanvasElement,document.getElementById('flight-stick')!,zoomReadout,changed)
     controls.enableDamping = !this.reducedMotion.matches
     controls.dampingFactor = 0.12
     controls.minDistance = 0.045
@@ -69,6 +69,7 @@ export class CameraNavigation {
     if (this.flight.active && mode !== 'fly') this.leaveFlight()
     this.dragMode = mode
     if (mode === 'fly') {
+      this.flight.endFlyby()
       this.distanceGoal = this.directionGoal = undefined
       this.reference='free'; this.framing='custom'; this.angle='perspective'
       if (!this.flight.active) this.flight.enter(this.extent)
@@ -82,6 +83,13 @@ export class CameraNavigation {
   launchFlight(bodies: Body[]) {
     this.setDragMode('fly')
     this.flight.launch(bodies,this.extent)
+  }
+
+  get atCape() { return this.flight.atCape }
+
+  visitCape(frame: () => THREE.Matrix4 | undefined) {
+    this.setDragMode('fly')
+    this.flight.visitCape(frame, this.reducedMotion.matches)
   }
 
   private leaveFlight() {
